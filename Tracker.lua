@@ -16,6 +16,7 @@ local DB = setmetatable({}, {
 -- tracker's inner frames are not known here: its title lines are found by
 -- their text (the quest's title), and our labels sit over it on UIParent.
 local trackLabels, trackTotal, trackHolder = {}, nil, nil
+local readyDivider   -- the "Ready to turn in" line between unfinished and ready quests
 
 -- Tracker parts of ready quests drawn at half alpha (restored when no longer).
 local trackDimmed = {}
@@ -78,6 +79,7 @@ local function UpdateTrackerXP()
 	local total, lowest, right = 0, nil, nil
 	local pendingTotal = 0
 	local dimNow = {}
+	local divY, divL, divR      -- where the "Ready to turn in" divider goes (none: nil)
 	if tracker and tracker:IsVisible() and not DB.noTrackerXP then
 		-- Every quest of the log with XP: green when it can be handed in,
 		-- yellow while not done (the tracker only lists tracked ones).
@@ -180,7 +182,55 @@ local function UpdateTrackerXP()
 					end
 				end
 			end
+			-- A divider "Ready to turn in" in the gap above the first ready quest,
+			-- when unfinished ones are above it. The tracker's own lines are not
+			-- moved (the game's frames stay untouched): it sits in the space
+			-- between the two quests' blocks.
+			for k = 2, #titles do
+				local i = titles[k]
+				if rows[i].quest.done and not rows[titles[k - 1]].quest.done then
+					local above = rows[i - 1]
+					local bottom = above and above.fs:GetBottom()
+					if bottom then
+						divY = (bottom * scale + rows[i].top) / 2
+						divL = (tracker:GetLeft() or 0) * scale + 30
+						divR = right + 20
+					end
+					break
+				end
+			end
 		end
+	end
+	if not readyDivider then
+		local h = TrackHolder()
+		readyDivider = {
+			left = h:CreateTexture(nil, "ARTWORK"), right = h:CreateTexture(nil, "ARTWORK"),
+			text = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"),
+		}
+		readyDivider.left:SetColorTexture(0.4, 1, 0.4, 0.6)
+		readyDivider.right:SetColorTexture(0.4, 1, 0.4, 0.6)
+		readyDivider.left:SetHeight(1)
+		readyDivider.right:SetHeight(1)
+		readyDivider.text:SetText("Ready to turn in")
+		readyDivider.text:SetTextColor(0.4, 1, 0.4)
+	end
+	do
+		local d = readyDivider
+		if divY then
+			local w = d.text:GetStringWidth() or 80
+			local mid = (divL + divR) / 2
+			d.text:ClearAllPoints()
+			d.text:SetPoint("CENTER", UIParent, "BOTTOMLEFT", mid, divY)
+			d.left:ClearAllPoints()
+			d.left:SetPoint("LEFT", UIParent, "BOTTOMLEFT", divL, divY)
+			d.left:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", mid - w / 2 - 6, divY)
+			d.right:ClearAllPoints()
+			d.right:SetPoint("LEFT", UIParent, "BOTTOMLEFT", mid + w / 2 + 6, divY)
+			d.right:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", divR, divY)
+		end
+		d.text:SetShown(divY ~= nil)
+		d.left:SetShown(divY ~= nil)
+		d.right:SetShown(divY ~= nil)
 	end
 	-- Not in combat (the tracker may hold secure item buttons): keep as is.
 	if not (InCombatLockdown and InCombatLockdown()) then

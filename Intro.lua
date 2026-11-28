@@ -132,7 +132,8 @@ local STEPS = {
 	{ title = "Quest tracker",
 	  target = function() return Visible(_G.ObjectiveTrackerFrame) end,
 	  text = "XP of every tracked quest, and the totals under the list.\n"
-		.. "Unfinished quests on top, lowest level first. Ready quests below, dimmed." },
+		.. "Unfinished quests on top, lowest level first. Under the green \"Ready to turn in\" line: "
+		.. "quests to hand in, dimmed." },
 	{ title = "Mob tooltips",
 	  enter = function() ExampleTooltip(true) end,
 	  leave = function() ExampleTooltip(false) end,

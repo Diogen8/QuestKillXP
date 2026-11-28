@@ -44,7 +44,7 @@ Open it with the scroll button by the minimap.
 
 - XP next to every tracked quest: green when ready to hand in, yellow when not.
 - Totals under the tracker: Ready and In progress.
-- Order: unfinished quests first, lowest level on top; ready quests below in the same order, dimmed.
+- Order: unfinished quests first, lowest level on top; ready quests below in the same order, dimmed, under a "Ready to turn in" line.
 - A quest with no objectives ("talk to", "deliver") counts as not done until handed in.
 
 ## Mob tooltips
