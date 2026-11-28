@@ -282,6 +282,18 @@ local function UpdateTrackerXP()
 				local green = true
 				for _, it in ipairs(list) do if not it.done then green = false end end
 				if green then col.tint:SetColorTexture(0.3, 1, 0.3, 0.1) else col.tint:SetColorTexture(1, 0.82, 0.1, 0.1) end
+				-- The tint only behind the quests; the first part goes on up to the
+				-- tracker's top header (user: no empty notch left of the headers).
+				col.tint:ClearAllPoints()
+				col.tint:SetPoint("BOTTOMLEFT", col)
+				col.tint:SetPoint("BOTTOMRIGHT", col)
+				col.tint:SetHeight(math.max(1, top - bottom))
+				if k == 1 and colRight <= (tracker:GetLeft() or 0) * scale + 40 then
+					local hdr = tracker.Header
+					local ht = hdr and hdr.IsVisible and hdr:IsVisible() and hdr:GetTop()
+					ht = ht and ht * scale or (rows[1] and rows[1].top + 8)
+					if ht and ht > top then top = ht end
+				end
 				col:ClearAllPoints()
 				col:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", colLeft, top)
 				col:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", colRight, bottom)
@@ -397,7 +409,7 @@ local function UpdateTrackerXP()
 		local lines = {}
 		if total > 0 then lines[#lines + 1] = "Ready: |cff66ff66" .. Num(total) .. " XP|r" end
 		if pendingTotal > 0 then lines[#lines + 1] = "In progress: |cffffd100" .. Num(pendingTotal) .. " XP|r" end
-		trackTotal:SetText(table.concat(lines, "\n"))
+		trackTotal:SetText(table.concat(lines, "     "))   -- one row (user)
 		trackTotal:ClearAllPoints()
 		trackTotal:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right, lowest - 9)
 		trackTotal:Show()
