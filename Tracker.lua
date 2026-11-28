@@ -81,7 +81,7 @@ end
 -- originals and shifted anew; blocks no longer wanted are put back.
 local ShiftBlocks
 do
-local SHIFT = 18
+local SHIFT = 26   -- the row (16) and room above and below it (user: the ready row stuck to it)
 local shifted = {}   -- block -> { pts = its anchors as the game set them, y1 = first one's y as we set it }
 
 local function Points(b)
@@ -131,6 +131,9 @@ end
 end -- do (ready quests down)
 
 local reShift   -- set while UpdateTrackerXP runs again after a shift
+-- The share of the header picture's width that is transparent at its left
+-- end (seen in game: 13 of 398 px), cut off when it is stretched.
+local HEAD_CUT = 0.033
 
 local function UpdateTrackerXP()
 	local tracker = _G.ObjectiveTrackerFrame
@@ -388,14 +391,13 @@ local function UpdateTrackerXP()
 		end
 		bands.todo:Hide()
 		bands.ready:Hide()
-		-- The tracker's headers ("All Objectives", "Quests") as wide as the whole
-		-- block (user): a gold border around each header, from the XP column's
-		-- left edge to the block's right one. The header's own background stays
-		-- as the game draws it (user; once hidden here, put back if still so).
-		-- Headers: the frames of title texts that have a minimize button.
+		-- The tracker's headers as wide as the whole block (user), from the XP
+		-- column's left edge. Headers: the frames of title texts that have a
+		-- minimize button, top first. bands.hidden: what is at alpha 0, with
+		-- its own alpha to put back.
 		bands.heads = bands.heads or {}
 		bands.hidden = bands.hidden or {}
-		local hideNow = {}
+		local hideNow, heads = {}, {}
 		local nh = 0
 		for _, t in ipairs(rows) do
 			local p = not t.quest and t.fs:GetParent()
@@ -408,36 +410,50 @@ local function UpdateTrackerXP()
 						and (not bg or r:GetWidth() > bg:GetWidth()) then bg = r end
 				end
 			end
-			if bg and bg.GetObjectType and bg:IsVisible() and bg:GetLeft() and bg:GetTop()
-				and bandL < bg:GetLeft() * scale - 2 then
+			if bg and bg.GetObjectType and bg:GetLeft() and bg:GetTop() and not heads[p] then
+				heads[p] = true
+				heads[#heads + 1] = { p = p, bg = bg }
+			end
+		end
+		-- The top one ("All Objectives") hidden (user: why two headers): the
+		-- whole header at alpha 0, its place stays (the tracker is laid out by the game).
+		if #heads >= 2 then
+			local p = heads[1].p
+			if not bands.hidden[p] then hideNow[p] = p:GetAlpha() else hideNow[p] = bands.hidden[p] end
+			table.remove(heads, 1)
+		end
+		for _, h in ipairs(heads) do
+			local bg = h.bg
+			if bandL < bg:GetLeft() * scale - 2 then
 				nh = nh + 1
-				-- Drawn by us, not a copy of the game's picture (a stretched copy
-				-- left a gap at the column and had no edge): a gold border on all
-				-- four sides, exactly from the column's left edge.
+				-- The game's own picture, stretched to the whole block, in place of
+				-- the header's own (alpha 0): one background, one border (user: a
+				-- border of ours over the game's showed twice). Its transparent
+				-- left end is cut off, so the visible edge is the column's edge.
 				local c = bands.heads[nh]
 				if not c then
-					c = CreateFrame("Frame", nil, bands)
-					-- No fill (user: the background is not painted), the border only.
-					for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
-						{ "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
-						local t2 = c:CreateTexture(nil, "ARTWORK")
-						t2:SetColorTexture(0.75, 0.58, 0.2, 0.9)
-						t2:SetPoint(e[1])
-						t2:SetPoint(e[2])
-						if e[3] then t2:SetHeight(1) else t2:SetWidth(1) end
-					end
+					c = bands:CreateTexture(nil, "BORDER")
 					bands.heads[nh] = c
 				end
-				c:SetFrameLevel(bands:GetFrameLevel())
+				local atlas = bg.GetAtlas and bg:GetAtlas()
+				if atlas then c:SetAtlas(atlas) else c:SetTexture(bg:GetTexture()) end
+				local okC, ulx, uly, llx, lly, urx, ury, lrx, lry = pcall(bg.GetTexCoord, bg)
+				if okC and ulx then
+					local l, r, t2, b2 = math.min(ulx, llx), math.max(urx, lrx), math.min(uly, ury), math.max(lly, lry)
+					c:SetTexCoord(l + HEAD_CUT * (r - l), r, t2, b2)
+				end
+				c:SetVertexColor(bg:GetVertexColor())
+				if not bands.hidden[bg] then hideNow[bg] = bg:GetAlpha() else hideNow[bg] = bands.hidden[bg] end
+				c:SetAlpha(hideNow[bg])
 				c:ClearAllPoints()
-				c:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", bandL, bg:GetTop() * scale - 2)
-				c:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", bandR, bg:GetBottom() * scale + 2)
+				c:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", bandL, bg:GetTop() * scale)
+				c:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", bg:GetRight() * scale, bg:GetBottom() * scale)
 				c:Show()
 			end
 		end
 		for i = nh + 1, #bands.heads do bands.heads[i]:Hide() end
-		-- The headers' own backgrounds stay as the game draws them (user).
-		for bg, a in pairs(bands.hidden) do if not hideNow[bg] then pcall(bg.SetAlpha, bg, a) end end
+		for obj, a in pairs(bands.hidden) do if not hideNow[obj] then pcall(obj.SetAlpha, obj, a) end end
+		for obj in pairs(hideNow) do pcall(obj.SetAlpha, obj, 0) end
 		bands.hidden = hideNow
 		if first and lowest then
 			if divY then
@@ -487,8 +503,12 @@ local function UpdateTrackerXP()
 		local d = readyDivider
 		if stripShown then
 			local L, R = bandL or divL, bandR or divR
-			local h = math.max((gapTop or divY) - (gapBot or divY), 14)
-			local top, bot = divY + h / 2, divY - h / 2
+			-- 16 high, just under the last quest in progress; the rest of the
+			-- gap stays free above the first ready quest (its padding).
+			local gap = (gapTop or divY) - (gapBot or divY)
+			local top = (gap >= 22) and (gapTop - 3) or (divY + 8)
+			local bot = top - 16
+			local mid = (top + bot) / 2
 			d.plate:ClearAllPoints()
 			d.plate:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", L, top)
 			d.plate:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", R, bot)
@@ -500,10 +520,10 @@ local function UpdateTrackerXP()
 			d.bottom:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", R, bot)
 			d.num:SetText(Num(pendingTotal) .. " XP")
 			d.num:ClearAllPoints()
-			d.num:SetPoint("LEFT", UIParent, "BOTTOMLEFT", colLeft + 6, divY)
+			d.num:SetPoint("LEFT", UIParent, "BOTTOMLEFT", colLeft + 6, mid)
 			d.text:ClearAllPoints()
 			d.text:SetPoint("LEFT", UIParent, "BOTTOMLEFT",
-				(titleX and titleX > colLeft) and titleX or colLeft + 80, divY)
+				(titleX and titleX > colLeft) and titleX or colLeft + 80, mid)
 		end
 		for _, part in pairs(d) do part:SetShown(stripShown) end
 	end
