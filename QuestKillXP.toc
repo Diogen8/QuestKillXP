@@ -9,5 +9,7 @@
 
 Errors.lua
 QuestKillXP.lua
+Damage.lua
+Way.lua
 QuestsUA.lua
 QuestWowhead.lua
