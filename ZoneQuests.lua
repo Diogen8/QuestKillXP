@@ -127,7 +127,35 @@ end
 -- Strand of the Ancients, Isle of Conquest.
 local BATTLEGROUNDS = { [2597] = true, [3277] = true, [3358] = true, [3820] = true, [4384] = true, [4710] = true }
 
+-- Is the quest for this character? Only real conditions count, nothing
+-- Questie filters by its own settings (user: Questie must not filter this
+-- window, it has its own level range). So: in the log = yes; else Questie's
+-- IsDoableVerbose state AVAILABLE (race, class, done, pre-quests, reputation,
+-- profession, events). Unlike IsDoable it ignores quests hidden by hand in
+-- Questie, and a quest in the log is never "not doable" (IsDoable once said
+-- so for Hillsbrad's four, and the zone vanished).
+local function ForMe(q, qdb)
+	if OnQuest(q) then return true end
+	if qdb.IsDoableVerbose then
+		local ok, _, _, state = pcall(qdb.IsDoableVerbose, q, false, true, true)
+		if ok and state ~= nil then
+			local states = qdb.DoableStates or {}
+			if state == (states.AVAILABLE or 0) or state == (states.QUEST_LOG or 2) then return true end
+			-- "Level too low" is a level rule, and levels are ours: the range above
+			-- the player lists quests not takeable yet. Verbose stops at that check,
+			-- so the rest (pre-quests, reputation...) comes from IsDoable, which has
+			-- no level rule.
+			if states.LEVEL_TOO_LOW and state == states.LEVEL_TOO_LOW then
+				return Try(qdb.IsDoable, q) and true or false
+			end
+			return false
+		end
+	end
+	return Try(qdb.IsDoable, q) and true or false
+end
+
 local function CollectQuestZones()
+	DB.zoneDiag = nil   -- the one-off record of Questie's refusals (2026-11-28), no longer kept
 	local qdb, zdb = QModule("QuestieDB"), QModule("ZoneDB")
 	if not (qdb and zdb and type(qdb.QuestPointers) == "table" and qdb.QueryQuestSingle and qdb.IsDoable
 		and zdb.GetParentZoneId and zdb.IsDungeonZone) then return nil end
@@ -142,17 +170,8 @@ local function CollectQuestZones()
 			local level = Try(Q, q, "questLevel")
 			if type(level) ~= "number" or level <= 0 then level = Try(Q, q, "requiredLevel") end
 			if type(level) ~= "number" or level <= 0 then level = my end
-			-- Within the level range, in zones and dungeons alike. A quest in the log
-			-- counts whatever Questie says: its IsDoable can be false for one you hold
-			-- (Hillsbrad's four quests in the log vanished from the list, 2026-11-28).
-			local inRange = level >= my - below and level <= my + above
-			local held = inRange and OnQuest(q)
-			local doable = inRange and (held or Try(qdb.IsDoable, q))
-			if held and not Try(qdb.IsDoable, q) then
-				-- Why Questie said no, for the SavedVariables file (no UI).
-				DB.zoneDiag = type(DB.zoneDiag) == "table" and DB.zoneDiag or {}
-				DB.zoneDiag[q] = tostring(qdb.IsDoableVerbose and Try(qdb.IsDoableVerbose, q, false, true, true) or "not doable")
-			end
+			-- Within OUR level range (the cogwheel), in zones and dungeons alike.
+			local doable = level >= my - below and level <= my + above and ForMe(q, qdb)
 			if doable and CAPITALS[area] then area = QuestDestination(q, qdb, zdb) end
 			-- Battlegrounds are not dungeons (Questie counts them as such): out.
 			if area and BATTLEGROUNDS[area] then area = nil end
