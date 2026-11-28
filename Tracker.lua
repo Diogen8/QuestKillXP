@@ -82,7 +82,7 @@ local function UpdateTrackerXP()
 	local divY, divL, divR      -- where the "Ready to turn in" divider goes (none: nil)
 	local colLeft, colItems     -- the XP column's left edge and its labels
 	local bandL, bandR          -- the whole block, column and tracker: tints and totals plate
-	local pendFootShown, titleX -- the in-progress sum shown in the column; where titles start
+	local titleX                -- where the quest titles start
 	if tracker and tracker:IsVisible() and not DB.noTrackerXP then
 		-- Every quest of the log with XP: green when it can be handed in,
 		-- yellow while not done (the tracker only lists tracked ones).
@@ -326,10 +326,9 @@ local function UpdateTrackerXP()
 		bands.todo:Hide()
 		bands.ready:Hide()
 		-- The tracker's headers ("All Objectives", "Quests") as wide as the whole
-		-- block (user): our own band under each header, from the XP column's
-		-- left edge to the block's right one, and the header's own background
-		-- made invisible (alpha 0; a plain texture of a non-secure frame, put
-		-- back when not needed). Over both, its end ornament stood in the middle.
+		-- block (user): a gold border around each header, from the XP column's
+		-- left edge to the block's right one. The header's own background stays
+		-- as the game draws it (user; once hidden here, put back if still so).
 		-- Headers: the frames of title texts that have a minimize button.
 		bands.heads = bands.heads or {}
 		bands.hidden = bands.hidden or {}
@@ -366,8 +365,6 @@ local function UpdateTrackerXP()
 					end
 					bands.heads[nh] = c
 				end
-				if not bands.hidden[bg] then c.alpha = bg:GetAlpha() end
-				hideNow[bg] = c.alpha or 1
 				c:SetFrameLevel(bands:GetFrameLevel())
 				c:ClearAllPoints()
 				c:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", bandL, bg:GetTop() * scale - 2)
@@ -376,8 +373,8 @@ local function UpdateTrackerXP()
 			end
 		end
 		for i = nh + 1, #bands.heads do bands.heads[i]:Hide() end
+		-- The headers' own backgrounds stay as the game draws them (user).
 		for bg, a in pairs(bands.hidden) do if not hideNow[bg] then pcall(bg.SetAlpha, bg, a) end end
-		for bg in pairs(hideNow) do pcall(bg.SetAlpha, bg, 0) end
 		bands.hidden = hideNow
 		if first and lowest then
 			if divY then
@@ -390,43 +387,6 @@ local function UpdateTrackerXP()
 			end
 		end
 		bands:Show()
-		-- The quests in progress get a footer of their own (user): their sum in
-		-- the XP column under their numbers, just above the divider, a short
-		-- gold line over it. Only when the column is free there (the last quest
-		-- in progress has lines under its title); else the plate shows both.
-		local pf = trackHolder.pendFoot
-		if not pf then
-			pf = trackHolder:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-			pf:SetJustifyH("LEFT")
-			pf:SetTextColor(1, 0.82, 0)
-			pf.line = trackHolder:CreateTexture(nil, "ARTWORK")
-			pf.line:SetHeight(1)
-			pf.line:SetColorTexture(1, 0.82, 0, 0.6)
-			trackHolder.pendFoot = pf
-		end
-		pf:Hide()
-		pf.line:Hide()
-		local lastTodo
-		for _, it in ipairs(colItems) do if not it.done then lastTodo = it end end
-		if divY and lastTodo and pendingTotal > 0 then
-			pf:SetText(Num(pendingTotal) .. " XP")
-			local base = divY + 6
-			local lineY = base + (pf:GetStringHeight() or 10) + 3
-			if lastTodo.bottom >= lineY + 2 then
-				pf:ClearAllPoints()
-				pf:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", colLeft + 6, base)
-				pf.line:ClearAllPoints()
-				pf.line:SetPoint("LEFT", UIParent, "BOTTOMLEFT", colLeft + 4, lineY)
-				pf.line:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", colRight - 4, lineY)
-				pf:Show()
-				pf.line:Show()
-				pendFootShown = true
-			end
-		end
-	end
-	if n == 0 and trackHolder and trackHolder.pendFoot then
-		trackHolder.pendFoot:Hide()
-		trackHolder.pendFoot.line:Hide()
 	end
 	if (n == 0 or not bandL) and trackHolder and trackHolder.bands then
 		local b = trackHolder.bands
@@ -501,13 +461,22 @@ local function UpdateTrackerXP()
 		line:Show()
 		-- Two totals: ready to hand in (green), tracked and not done (yellow).
 		local lines = {}
-		-- One sum left for the plate (the in-progress one has its own footer, or
-		-- there is only one kind): in the XP column under the numbers (user),
-		-- its name where the titles start.
+		-- The sums on the plate, a row each (in progress, then ready): the
+		-- number in the XP column under the numbers (user), its name where the
+		-- titles start. A row between the two parts of the list would need
+		-- the tracker's own lines moved (never: that broke the game's frames).
 		local single
-		if colLeft then
-			if pendFootShown or (total > 0 and pendingTotal == 0) then single = { total, "66ff66", "Ready to turn in" }
-			elseif pendingTotal > 0 and total == 0 then single = { pendingTotal, "ffd100", "In progress" } end
+		if colLeft and (total > 0 or pendingTotal > 0) then
+			local nums, names = {}, {}
+			if pendingTotal > 0 then
+				nums[#nums + 1] = "|cffffd100" .. Num(pendingTotal) .. " XP|r"
+				names[#names + 1] = "|cffffd100In progress|r"
+			end
+			if total > 0 then
+				nums[#nums + 1] = "|cff66ff66" .. Num(total) .. " XP|r"
+				names[#names + 1] = "|cff66ff66Ready to turn in|r"
+			end
+			single = { table.concat(nums, "\n"), table.concat(names, "\n") }
 		end
 		if not trackTotal.label then
 			trackTotal.label = TrackHolder():CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -516,13 +485,13 @@ local function UpdateTrackerXP()
 		trackTotal.label:Hide()
 		if single then
 			trackTotal:SetFontObject("GameFontNormalSmall")
-			lines[1] = "|cff" .. single[2] .. Num(single[1]) .. " XP|r"
-			trackTotal:SetText(lines[1])
+			lines[1] = single[1]
+			trackTotal:SetText(single[1])
 			trackTotal:ClearAllPoints()
 			trackTotal:SetJustifyH("LEFT")
 			trackTotal:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", colLeft + 6, lowest - 9)
 			local lab = trackTotal.label
-			lab:SetText("|cff" .. single[2] .. single[3] .. "|r")
+			lab:SetText(single[2])
 			lab:ClearAllPoints()
 			lab:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT",
 				(titleX and titleX > colLeft) and titleX or colLeft + 80, lowest - 9)
