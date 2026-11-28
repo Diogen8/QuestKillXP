@@ -1204,14 +1204,11 @@ function PlaceKillBar()
 		local down = h * (BAR_TALL - 1) / 2
 		if gapDown then down = math.min(down, math.max(0, gapDown - 1) / s) end
 		local up = h * BAR_TALL - h - down
-		if gapUp and gapUp < up * s + 2 and not DB.noBar then
-			if inCombat then
-				raisePending = true
-			else
-				RaiseBars(xpBar, above, xpTop, up * s + 2 - gapUp)
-				gapUp = Gaps(xpBar)
-			end
-		end
+		-- Raising the action bars is OFF (2026-11-28): moving the game's bars
+		-- from addon code tainted them ("Interface action failed because of an
+		-- AddOn") and the right part of the upper bar vanished. The bar now only
+		-- grows into the free gaps; LowerBars above still puts back anything
+		-- moved earlier in this session.
 		if gapUp then up = math.min(up, math.max(0, gapUp - 1) / s) end
 		killBar:SetPoint("TOPLEFT", xpBar, "TOPLEFT", 0, up)
 		killBar:SetPoint("BOTTOMRIGHT", xpBar, "BOTTOMRIGHT", 0, -down)

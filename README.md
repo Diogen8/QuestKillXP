@@ -15,7 +15,7 @@ Experience and quest helper for WoW Forever. Works on top of Questie.
 
 ## XP bar
 
-- Drawn over the game's XP bar, a little taller. Action bars above it move up to make room.
+- Drawn over the game's XP bar, a little taller, never over the action buttons.
 - Purple: this level's XP. Orange: the part from kills. Blue: rested.
 - Green: XP of ready quests, received on hand-in. Yellow: XP of tracked quests not done yet.
 - Hover: XP from mobs and quests for this level, this zone and all time; what each colour means, the one under the cursor lit.
