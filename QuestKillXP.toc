@@ -1,9 +1,10 @@
 ## Interface: 11509, 20506, 16001
 ## Title: Quest Kill XP
-## Notes: XP bar with kill / quest XP, XP stats by level and zone, quest XP on the tracker, damage table for you and your pet, minimap button with zones and dungeons that have quests for you, Wowhead link on Ctrl-click of a Questie quest icon.
+## Notes: XP bar with kill and quest XP, quests for you by zone, quest details from the map, XP and order on the quest tracker, kills and XP in mob tooltips, /way.
 ## Version: 0.1.0
 ## Author: local build
 ## OptionalDeps: Questie
+## SavedVariables: QuestKillXPGlobal
 ## SavedVariablesPerCharacter: QuestKillXPDB
 ## X-Category: Quests
 
@@ -15,3 +16,4 @@ Tracker.lua
 ZoneQuests.lua
 QuestsUA.lua
 QuestWowhead.lua
+Intro.lua

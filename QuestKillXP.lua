@@ -1888,7 +1888,16 @@ local function MakeOptions()
 		DB.pos, DB.dmgPos = nil, nil
 		if ns.PlaceDamage then ns.PlaceDamage() end
 	end)
-
+	-- The first-run tour again (Intro.lua); the Options window is closed first,
+	-- since the tour lights parts of the screen behind it.
+	local intro = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+	intro:SetSize(140, 22)
+	intro:SetPoint("LEFT", reset, "RIGHT", 8, 0)
+	intro:SetText("Show intro again")
+	intro:SetScript("OnClick", function()
+		if SettingsPanel and SettingsPanel:IsShown() then pcall(HideUIPanel, SettingsPanel) end
+		if ns.StartIntro then C_Timer.After(0.2, ns.StartIntro) end
+	end)
 
 	-- Other authors' addons this one uses: on (green) or off / not installed
 	-- (red), with what each one gives here. Checked each time the page opens.

@@ -924,3 +924,13 @@ end
 
 -- ------------------------------------------------------------ for QuestKillXP.lua
 ns.MakeMinimapButton = MakeMinimapButton
+-- For the intro: open (true: it was closed, now open) or close the window.
+ns.ShowZones = function(show)
+	if show then
+		if not zoneWin then MakeZoneWin() end
+		if zoneWin:IsShown() then return false end
+		zoneWin:Show()
+		return true
+	end
+	if zoneWin then zoneWin:Hide() end
+end
