@@ -317,8 +317,8 @@ local function UpdateTrackerXP()
 		bands.todo:Hide()
 		bands.ready:Hide()
 		-- The tracker's headers ("All Objectives", "Quests") as wide as the whole
-		-- block (user): a copy of each header's background, from the XP column's
-		-- left edge to the header's right one, and the header's own background
+		-- block (user): our own band under each header, from the XP column's
+		-- left edge to the block's right one, and the header's own background
 		-- made invisible (alpha 0; a plain texture of a non-secure frame, put
 		-- back when not needed). Over both, its end ornament stood in the middle.
 		-- Headers: the frames of title texts that have a minimize button.
@@ -340,20 +340,34 @@ local function UpdateTrackerXP()
 			if bg and bg.GetObjectType and bg:IsVisible() and bg:GetLeft() and bg:GetTop()
 				and bandL < bg:GetLeft() * scale - 2 then
 				nh = nh + 1
+				-- Drawn by us, not a copy of the game's picture (a stretched copy
+				-- left a gap at the column and had no edge): a dark band with a
+				-- gold border on all four sides, exactly from the column's left edge.
 				local c = bands.heads[nh]
 				if not c then
-					c = bands:CreateTexture(nil, "BORDER")
+					c = CreateFrame("Frame", nil, bands)
+					local fill = c:CreateTexture(nil, "BACKGROUND")
+					fill:SetAllPoints(c)
+					fill:SetColorTexture(0.08, 0.06, 0.03, 0.85)
+					local glow = c:CreateTexture(nil, "BORDER")
+					glow:SetAllPoints(c)
+					glow:SetColorTexture(0.45, 0.32, 0.08, 0.25)
+					for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+						{ "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+						local t2 = c:CreateTexture(nil, "ARTWORK")
+						t2:SetColorTexture(0.75, 0.58, 0.2, 0.9)
+						t2:SetPoint(e[1])
+						t2:SetPoint(e[2])
+						if e[3] then t2:SetHeight(1) else t2:SetWidth(1) end
+					end
 					bands.heads[nh] = c
 				end
-				local atlas = bg.GetAtlas and bg:GetAtlas()
-				if atlas then c:SetAtlas(atlas) else c:SetTexture(bg:GetTexture()); c:SetTexCoord(bg:GetTexCoord()) end
-				c:SetVertexColor(bg:GetVertexColor())
 				if not bands.hidden[bg] then c.alpha = bg:GetAlpha() end
-				c:SetAlpha(c.alpha or 1)
 				hideNow[bg] = c.alpha or 1
+				c:SetFrameLevel(bands:GetFrameLevel())
 				c:ClearAllPoints()
-				c:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", bandL, bg:GetTop() * scale)
-				c:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", bg:GetRight() * scale, bg:GetBottom() * scale)
+				c:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", bandL, bg:GetTop() * scale - 2)
+				c:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", bandR, bg:GetBottom() * scale + 2)
 				c:Show()
 			end
 		end
