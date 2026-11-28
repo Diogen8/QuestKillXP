@@ -412,7 +412,7 @@ local function UpdateTrackerXP()
 			end
 			if bg and bg.GetObjectType and bg:GetLeft() and bg:GetTop() and not heads[p] then
 				heads[p] = true
-				heads[#heads + 1] = { p = p, bg = bg }
+				heads[#heads + 1] = { p = p, bg = bg, fs = t.fs }
 			end
 		end
 		-- The top one ("All Objectives") hidden (user: why two headers): the
@@ -452,6 +452,26 @@ local function UpdateTrackerXP()
 			end
 		end
 		for i = nh + 1, #bands.heads do bands.heads[i]:Hide() end
+		-- "XP" in the header row over the XP column (user), in the header's font.
+		local xh = bands.xpHead
+		if not xh then
+			xh = trackHolder:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+			xh:SetJustifyH("LEFT")
+			xh:SetText("XP")
+			bands.xpHead = xh
+		end
+		local hf = heads[1] and heads[1].fs
+		local hTop, hBot = hf and hf:GetTop(), hf and hf:GetBottom()
+		if hTop and hBot and colRight < (hf:GetLeft() or 0) * scale then
+			local okF, font = pcall(hf.GetFontObject, hf)
+			if okF and font then xh:SetFontObject(font) end
+			xh:SetTextColor(hf:GetTextColor())
+			xh:ClearAllPoints()
+			xh:SetPoint("LEFT", UIParent, "BOTTOMLEFT", colLeft + 6, (hTop + hBot) / 2 * scale)
+			xh:Show()
+		else
+			xh:Hide()
+		end
 		for obj, a in pairs(bands.hidden) do if not hideNow[obj] then pcall(obj.SetAlpha, obj, a) end end
 		for obj in pairs(hideNow) do pcall(obj.SetAlpha, obj, 0) end
 		bands.hidden = hideNow
@@ -470,6 +490,7 @@ local function UpdateTrackerXP()
 	if (n == 0 or not bandL) and trackHolder and trackHolder.bands then
 		local b = trackHolder.bands
 		b:Hide()
+		if b.xpHead then b.xpHead:Hide() end
 		-- The headers' own backgrounds back as they were.
 		for bg, a in pairs(b.hidden or {}) do pcall(bg.SetAlpha, bg, a) end
 		b.hidden = {}
