@@ -131,7 +131,19 @@ local function UpdateTrackerXP()
 			end
 		end
 		table.sort(rows, function(a, b) return a.top > b.top end)
-		for i, t in ipairs(rows) do
+		-- The XP stands in a column of its own LEFT of the tracker, level with
+		-- each quest's title (user: over the tracker it ran into the text).
+		-- The column's right edge: left of the quest icons before the titles.
+		local textLeft
+		for _, t in ipairs(rows) do
+			if t.quest then
+				local l = t.fs:GetLeft()
+				if l and (not textLeft or l * scale < textLeft) then textLeft = l * scale end
+			end
+		end
+		local colRight = (textLeft or (tracker:GetLeft() or 0) * scale) - 28
+		local colTop, colBottom, colW = nil, nil, 0
+		for _, t in ipairs(rows) do
 			local r = t.quest
 			if r then
 				n = n + 1
@@ -139,23 +151,39 @@ local function UpdateTrackerXP()
 				l:SetText(Num(r.xp) .. " XP")
 				if r.done then l:SetTextColor(0.4, 1, 0.4) else l:SetTextColor(1, 0.82, 0) end
 				l:SetAlpha((r.done and not DB.noTrackerSort) and 0.5 or 1)
-				-- A long title runs under the XP: put it on the first line
-				-- below (this quest's objectives) whose text ends before it.
-				local labelLeft = right - (l:GetStringWidth() or 0) - 6
-				local at = t
-				local j = i
-				while at.textRight > labelLeft do
-					j = j + 1
-					local nextRow = rows[j]
-					if not nextRow or nextRow.quest or j > i + 4 then at = t break end
-					at = nextRow
-				end
 				l:ClearAllPoints()
-				l:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right, at.top)
+				l:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", colRight - 6, t.top)
 				l:Show()
+				colW = math.max(colW, l:GetStringWidth() or 0)
+				colTop = colTop or t.top
+				colBottom = t.top - (l:GetStringHeight() or 12)
 				if r.done then total = total + r.xp else pendingTotal = pendingTotal + r.xp end
 			end
 		end
+		-- The column's backing: dark, with gold edges, like the addon's tables.
+		-- A frame (named: the intro lights it with the tracker).
+		local col = trackHolder.col
+		if not col then
+			col = CreateFrame("Frame", "QuestKillXPTrackerColumn", trackHolder)
+			col:SetFrameLevel(math.max(0, trackHolder:GetFrameLevel() - 1))
+			local bg = col:CreateTexture(nil, "BACKGROUND")
+			bg:SetAllPoints(col)
+			bg:SetColorTexture(0.08, 0.06, 0.03, 0.7)
+			for _, side in ipairs({ "LEFT", "RIGHT" }) do
+				local e = col:CreateTexture(nil, "BORDER")
+				e:SetColorTexture(0.6, 0.45, 0.15, 0.6)
+				e:SetWidth(1)
+				e:SetPoint("TOP" .. side)
+				e:SetPoint("BOTTOM" .. side)
+			end
+			trackHolder.col = col
+		end
+		if colTop then
+			col:ClearAllPoints()
+			col:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", colRight - colW - 12, colTop + 4)
+			col:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", colRight, colBottom - 4)
+		end
+		col:SetShown(colTop ~= nil)
 		-- Ready quests at half alpha: the quest's own block (title, lines, icon)
 		-- when its title sits in a frame holding only this quest; else just its
 		-- text lines (title down to the next quest's title).
@@ -241,6 +269,8 @@ local function UpdateTrackerXP()
 		trackDimmed = dimNow
 	end
 	for i = n + 1, #trackLabels do trackLabels[i]:Hide() end
+	-- No labels (tracker hidden, option off): no column either.
+	if n == 0 and trackHolder and trackHolder.col then trackHolder.col:Hide() end
 	if not trackTotal then
 		trackTotal = TrackHolder():CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		trackTotal:SetJustifyH("RIGHT")

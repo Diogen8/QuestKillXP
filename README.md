@@ -42,7 +42,7 @@ Open it with the scroll button by the minimap.
 
 ## Quest tracker
 
-- XP next to every tracked quest: green when ready to hand in, yellow when not.
+- XP of every tracked quest in a column left of the tracker, level with its title: green when ready to hand in, yellow when not.
 - Totals under the tracker: Ready and In progress.
 - Order: unfinished quests first, lowest level on top; ready quests below in the same order, dimmed, under a "Ready to turn in" line.
 - A quest with no objectives ("talk to", "deliver") counts as not done until handed in.
