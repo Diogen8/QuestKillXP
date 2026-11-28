@@ -142,8 +142,17 @@ local function CollectQuestZones()
 			local level = Try(Q, q, "questLevel")
 			if type(level) ~= "number" or level <= 0 then level = Try(Q, q, "requiredLevel") end
 			if type(level) ~= "number" or level <= 0 then level = my end
-			-- Within 5 levels of the player, in zones and dungeons alike.
-			local doable = level >= my - below and level <= my + above and Try(qdb.IsDoable, q)
+			-- Within the level range, in zones and dungeons alike. A quest in the log
+			-- counts whatever Questie says: its IsDoable can be false for one you hold
+			-- (Hillsbrad's four quests in the log vanished from the list, 2026-11-28).
+			local inRange = level >= my - below and level <= my + above
+			local held = inRange and OnQuest(q)
+			local doable = inRange and (held or Try(qdb.IsDoable, q))
+			if held and not Try(qdb.IsDoable, q) then
+				-- Why Questie said no, for the SavedVariables file (no UI).
+				DB.zoneDiag = type(DB.zoneDiag) == "table" and DB.zoneDiag or {}
+				DB.zoneDiag[q] = tostring(qdb.IsDoableVerbose and Try(qdb.IsDoableVerbose, q, false, true, true) or "not doable")
+			end
 			if doable and CAPITALS[area] then area = QuestDestination(q, qdb, zdb) end
 			-- Battlegrounds are not dungeons (Questie counts them as such): out.
 			if area and BATTLEGROUNDS[area] then area = nil end
