@@ -282,18 +282,6 @@ local function UpdateTrackerXP()
 				local green = true
 				for _, it in ipairs(list) do if not it.done then green = false end end
 				if green then col.tint:SetColorTexture(0.3, 1, 0.3, 0.1) else col.tint:SetColorTexture(1, 0.82, 0.1, 0.1) end
-				-- The tint only behind the quests; the first part goes on up to the
-				-- tracker's top header (user: no empty notch left of the headers).
-				col.tint:ClearAllPoints()
-				col.tint:SetPoint("BOTTOMLEFT", col)
-				col.tint:SetPoint("BOTTOMRIGHT", col)
-				col.tint:SetHeight(math.max(1, top - bottom))
-				if k == 1 and colRight <= (tracker:GetLeft() or 0) * scale + 40 then
-					local hdr = tracker.Header
-					local ht = hdr and hdr.IsVisible and hdr:IsVisible() and hdr:GetTop()
-					ht = ht and ht * scale or (rows[1] and rows[1].top + 8)
-					if ht and ht > top then top = ht end
-				end
 				col:ClearAllPoints()
 				col:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", colLeft, top)
 				col:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", colRight, bottom)
@@ -328,6 +316,43 @@ local function UpdateTrackerXP()
 		end
 		bands.todo:Hide()
 		bands.ready:Hide()
+		-- The tracker's headers ("All Objectives", "Quests") as wide as the whole
+		-- block (user): a copy of each header's background under it, from the XP
+		-- column's left edge to the header's right one. The real header draws
+		-- over its own part; only the copy's left end shows. Headers are found
+		-- as the frames of title texts that have a minimize button.
+		bands.heads = bands.heads or {}
+		local nh = 0
+		for _, t in ipairs(rows) do
+			local p = not t.quest and t.fs:GetParent()
+			local bg = p and p.MinimizeButton and p.Background
+			if p and p.MinimizeButton and not bg then
+				-- No "Background" key: its widest texture.
+				for _, r in ipairs({ p:GetRegions() }) do
+					if r:GetObjectType() == "Texture" and r:IsVisible()
+						and (r:GetWidth() or 0) >= (p:GetWidth() or 0) * 0.6
+						and (not bg or r:GetWidth() > bg:GetWidth()) then bg = r end
+				end
+			end
+			if bg and bg.GetObjectType and bg:IsVisible() and bg:GetLeft() and bg:GetTop()
+				and bandL < bg:GetLeft() * scale - 2 then
+				nh = nh + 1
+				local c = bands.heads[nh]
+				if not c then
+					c = bands:CreateTexture(nil, "BORDER")
+					bands.heads[nh] = c
+				end
+				local atlas = bg.GetAtlas and bg:GetAtlas()
+				if atlas then c:SetAtlas(atlas) else c:SetTexture(bg:GetTexture()); c:SetTexCoord(bg:GetTexCoord()) end
+				c:SetVertexColor(bg:GetVertexColor())
+				c:SetAlpha(bg:GetAlpha())
+				c:ClearAllPoints()
+				c:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", bandL, bg:GetTop() * scale)
+				c:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", bg:GetRight() * scale, bg:GetBottom() * scale)
+				c:Show()
+			end
+		end
+		for i = nh + 1, #bands.heads do bands.heads[i]:Hide() end
 		if first and lowest then
 			if divY then
 				Band(bands.todo, first.top + 4, divY + 4)
