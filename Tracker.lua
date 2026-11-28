@@ -317,11 +317,14 @@ local function UpdateTrackerXP()
 		bands.todo:Hide()
 		bands.ready:Hide()
 		-- The tracker's headers ("All Objectives", "Quests") as wide as the whole
-		-- block (user): a copy of each header's background under it, from the XP
-		-- column's left edge to the header's right one. The real header draws
-		-- over its own part; only the copy's left end shows. Headers are found
-		-- as the frames of title texts that have a minimize button.
+		-- block (user): a copy of each header's background, from the XP column's
+		-- left edge to the header's right one, and the header's own background
+		-- made invisible (alpha 0; a plain texture of a non-secure frame, put
+		-- back when not needed). Over both, its end ornament stood in the middle.
+		-- Headers: the frames of title texts that have a minimize button.
 		bands.heads = bands.heads or {}
+		bands.hidden = bands.hidden or {}
+		local hideNow = {}
 		local nh = 0
 		for _, t in ipairs(rows) do
 			local p = not t.quest and t.fs:GetParent()
@@ -345,7 +348,9 @@ local function UpdateTrackerXP()
 				local atlas = bg.GetAtlas and bg:GetAtlas()
 				if atlas then c:SetAtlas(atlas) else c:SetTexture(bg:GetTexture()); c:SetTexCoord(bg:GetTexCoord()) end
 				c:SetVertexColor(bg:GetVertexColor())
-				c:SetAlpha(bg:GetAlpha())
+				if not bands.hidden[bg] then c.alpha = bg:GetAlpha() end
+				c:SetAlpha(c.alpha or 1)
+				hideNow[bg] = c.alpha or 1
 				c:ClearAllPoints()
 				c:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", bandL, bg:GetTop() * scale)
 				c:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", bg:GetRight() * scale, bg:GetBottom() * scale)
@@ -353,6 +358,9 @@ local function UpdateTrackerXP()
 			end
 		end
 		for i = nh + 1, #bands.heads do bands.heads[i]:Hide() end
+		for bg, a in pairs(bands.hidden) do if not hideNow[bg] then pcall(bg.SetAlpha, bg, a) end end
+		for bg in pairs(hideNow) do pcall(bg.SetAlpha, bg, 0) end
+		bands.hidden = hideNow
 		if first and lowest then
 			if divY then
 				Band(bands.todo, first.top + 4, divY + 4)
@@ -365,7 +373,13 @@ local function UpdateTrackerXP()
 		end
 		bands:Show()
 	end
-	if (n == 0 or not bandL) and trackHolder and trackHolder.bands then trackHolder.bands:Hide() end
+	if (n == 0 or not bandL) and trackHolder and trackHolder.bands then
+		local b = trackHolder.bands
+		b:Hide()
+		-- The headers' own backgrounds back as they were.
+		for bg, a in pairs(b.hidden or {}) do pcall(bg.SetAlpha, bg, a) end
+		b.hidden = {}
+	end
 	if not readyDivider then
 		local h = TrackHolder()
 		readyDivider = {
@@ -436,7 +450,14 @@ local function UpdateTrackerXP()
 		if pendingTotal > 0 then lines[#lines + 1] = "In progress: |cffffd100" .. Num(pendingTotal) .. " XP|r" end
 		trackTotal:SetText(table.concat(lines, "     "))   -- one row (user)
 		trackTotal:ClearAllPoints()
-		trackTotal:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right, lowest - 9)
+		-- From the block's left edge (user: the empty left of the plate).
+		if bandL then
+			trackTotal:SetJustifyH("LEFT")
+			trackTotal:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", bandL + 8, lowest - 9)
+		else
+			trackTotal:SetJustifyH("RIGHT")
+			trackTotal:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right, lowest - 9)
+		end
 		trackTotal:Show()
 		local plate = trackTotal.plate
 		plate:ClearAllPoints()
