@@ -1224,7 +1224,10 @@ function PlaceKillBar()
 		for _, fs in ipairs(killBar.texts or {}) do
 			local font = fs:GetFont()
 			if font and fs.baseSize then
-				local size = math.min(fs.baseSize * 2, math.floor(total * 0.7)) * (fs.sizeFactor or 1) * BAR_SHRINK
+				-- The small ones (kills, "+N") keep their old size: shrunk too,
+				-- they were unreadable (user, 2026-11-29).
+				local size = math.min(fs.baseSize * 2, math.floor(total * 0.7))
+					* (fs.sizeFactor and fs.sizeFactor or BAR_SHRINK)
 				fs:SetFont(font, math.max(6, math.floor(size + 0.5)), "OUTLINE")
 			end
 		end
