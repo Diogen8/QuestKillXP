@@ -8,6 +8,7 @@ local _, ns = ...
 
 local PAD = 6                         -- room around the lit part
 local CARD_W = 320
+local SCENE_H = 150                   -- the welcome picture's height
 local LINE = { 0.6, 0.45, 0.15, 0.9 }
 
 local tour                            -- the overlay and its parts, made on first use
@@ -113,8 +114,13 @@ end
 -- the step opens / is left. target: the frame(s) to light; a step whose
 -- target is not on screen is skipped.
 local STEPS = {
-	{ title = "John Dezzer Adventurer Guide",
-	  text = "A short tour: each step opens and shows one part of the addon.\nNext to go on, Skip to close it." },
+	{ title = "John Dezzer Adventurer Guide", scene = true,
+	  text = function()
+		local name = UnitName("player") or "adventurer"
+		return "Welcome, " .. name .. "!\n"
+			.. "This guide is here to help you level: where your quests are, what they give, and how far is left.\n"
+			.. "Take a quick look around: Next shows you each part, Skip closes the tour."
+	  end },
 	{ title = "XP bar",
 	  enter = function() if ns.ShowBarTip then ns.ShowBarTip(true) end end,
 	  leave = function() if ns.ShowBarTip then ns.ShowBarTip(false) end end,
@@ -313,7 +319,7 @@ local function Layout()
 	arrow:Show()
 end
 
-local Show
+local Show, ShowScene
 
 local function MakeTour()
 	tour = CreateFrame("Frame", "QuestKillXPIntro", UIParent)
@@ -377,6 +383,32 @@ local function MakeTour()
 	card.count = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	card.count:SetPoint("RIGHT", head, "RIGHT", -8, 0)
 	card.count:SetTextColor(0.9, 0.8, 0.5)
+	-- The welcome picture: the game's own loading-screen art of your side's
+	-- continent, dimmed, with your character and your pet on it, waving.
+	local scene = CreateFrame("Frame", nil, card)
+	scene:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 2, -6)
+	scene:SetPoint("TOPRIGHT", head, "BOTTOMRIGHT", -2, -6)
+	scene:SetHeight(SCENE_H)
+	scene:SetClipsChildren(true)
+	scene.art = scene:CreateTexture(nil, "BACKGROUND")
+	scene.art:SetAllPoints(scene)
+	scene.art:SetTexCoord(0, 1, 0.2, 0.8)
+	scene.shade = scene:CreateTexture(nil, "BORDER")
+	scene.shade:SetAllPoints(scene)
+	scene.shade:SetColorTexture(0, 0, 0, 0.35)
+	scene.edge = scene:CreateTexture(nil, "OVERLAY")
+	scene.edge:SetColorTexture(unpack(LINE))
+	scene.edge:SetHeight(1)
+	scene.edge:SetPoint("BOTTOMLEFT")
+	scene.edge:SetPoint("BOTTOMRIGHT")
+	scene.hero = CreateFrame("PlayerModel", nil, scene)
+	scene.hero:SetSize(150, SCENE_H)
+	scene.hero:SetPoint("BOTTOM", scene, "BOTTOM", -40, 0)
+	scene.pet = CreateFrame("PlayerModel", nil, scene)
+	scene.pet:SetSize(130, SCENE_H * 0.8)
+	scene.pet:SetPoint("BOTTOM", scene, "BOTTOM", 70, 0)
+	scene:Hide()
+	card.scene = scene
 	card.text = card:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	card.text:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 6, -10)
 	card.text:SetWidth(CARD_W - 28)
@@ -421,6 +453,30 @@ local function MakeTour()
 	tour:Hide()
 end
 
+-- The welcome picture: art (or a warm dark backing if the client lacks it),
+-- your character waving, your pet beside you.
+ShowScene = function(scene)
+	local horde = UnitFactionGroup and UnitFactionGroup("player") == "Horde"
+	local ok = scene.art:SetTexture(horde and "Interface\\Glues\\LoadingScreens\\LoadScreenKalimdor"
+		or "Interface\\Glues\\LoadingScreens\\LoadScreenEasternKingdom")
+	if ok == false then scene.art:SetColorTexture(0.14, 0.1, 0.05, 1) end
+	scene:Show()
+	local hero, pet = scene.hero, scene.pet
+	pcall(hero.ClearModel, hero)
+	pcall(hero.SetUnit, hero, "player")
+	pcall(hero.SetFacing, hero, 0.45)
+	-- Wave (the emote's animation) once the model has loaded.
+	C_Timer.After(0.3, function() pcall(hero.SetAnimation, hero, 67) end)
+	if UnitExists("pet") then
+		pcall(pet.ClearModel, pet)
+		pcall(pet.SetUnit, pet, "pet")
+		pcall(pet.SetFacing, pet, -0.6)
+		pet:Show()
+	else
+		pet:Hide()
+	end
+end
+
 -- Step i; dir: +1 / -1, the way to go past a step whose part is not there.
 Show = function(i, dir)
 	if not tour then MakeTour() end
@@ -445,10 +501,20 @@ Show = function(i, dir)
 	local card = tour.card
 	card.title:SetText(s.title)
 	card.count:SetText(i .. " / " .. #STEPS)
-	card.text:SetText(s.text)
+	card.text:SetText(type(s.text) == "function" and s.text() or s.text)
 	card.back:SetEnabled(i > 1)
 	card.next:SetText(i == #STEPS and "Done" or "Next")
-	card:SetHeight(20 + 10 + (card.text:GetStringHeight() or 40) + 16 + 40)
+	-- The welcome picture on the first step only; the text under it.
+	local sceneH = 0
+	if s.scene then
+		ShowScene(card.scene)
+		sceneH = SCENE_H + 6
+	else
+		card.scene:Hide()
+	end
+	card.text:ClearAllPoints()
+	card.text:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -24 - sceneH - 10)
+	card:SetHeight(20 + sceneH + 10 + (card.text:GetStringHeight() or 40) + 16 + 40)
 	tour:Show()
 	-- Windows opened by enter lay themselves out over the next frame.
 	C_Timer.After(0.05, Layout)
