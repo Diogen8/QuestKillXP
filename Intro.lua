@@ -7,7 +7,7 @@
 local _, ns = ...
 
 local PAD = 6                         -- room around the lit part
-local CARD_W = 320
+local CARD_W = 350
 local SCENE_H = 150                   -- the welcome picture's height
 local LINE = { 0.6, 0.45, 0.15, 0.9 }
 
@@ -110,30 +110,58 @@ local function OpenSettings(on)
 	end
 end
 
+-- Text helpers: the cards read like a guide, not a log line (user): a gold
+-- headline, short lines, bullets, colour squares and icons where they say it
+-- faster than words, grey for side notes.
+local function Gold(s) return "|cffffd100" .. s .. "|r" end
+local function White(s) return "|cffffffff" .. s .. "|r" end
+local function Grey(s) return "|cff9d9d9d" .. s .. "|r" end
+local function Sq(r, g, b)
+	return ("|TInterface\\Buttons\\WHITE8X8:11:11:0:-1:8:8:0:8:0:8:%d:%d:%d|t"):format(
+		math.floor(r * 255), math.floor(g * 255), math.floor(b * 255))
+end
+local function Icon(path) return "|T" .. path .. ":15:15:0:-1|t" end
+local DOT = "  •  "
+local LEVELS = Sq(0.25, 0.75, 0.25) .. " easy   " .. Sq(1, 1, 0) .. " your level   "
+	.. Sq(1, 0.5, 0.25) .. " hard   " .. Sq(1, 0.1, 0.1) .. " very hard"
+
 -- The steps. zones: "Quests for you" must be open. enter / leave: run when
 -- the step opens / is left. target: the frame(s) to light; a step whose
--- target is not on screen is skipped.
+-- target is not on screen is skipped. text: a string or a function.
 local STEPS = {
 	{ title = "John Dezzer Adventurer Guide", scene = true,
 	  text = function()
-		local name = UnitName("player") or "adventurer"
-		return "Welcome, " .. name .. "!\n"
-			.. "This guide is here to help you level: where your quests are, what they give, and how far is left.\n"
-			.. "Take a quick look around: Next shows you each part, Skip closes the tour."
+		return Gold("Welcome, " .. (UnitName("player") or "adventurer") .. "!") .. "\n"
+			.. "This guide helps you level up faster:\n"
+			.. DOT .. "where your quests are\n"
+			.. DOT .. "how much XP they give\n"
+			.. DOT .. "how much is left to do\n\n"
+			.. Grey("Next: a quick look at each part.  Skip: close the tour.")
 	  end },
 	{ title = "XP bar",
 	  enter = function() if ns.ShowBarTip then ns.ShowBarTip(true) end end,
 	  leave = function() if ns.ShowBarTip then ns.ShowBarTip(false) end end,
 	  target = function() return { Visible(_G.QuestKillXPBar), Visible(_G.QuestKillXPTip) } end,
-	  text = "Purple: this level's XP. Orange: from kills. Green / yellow: XP your quests will give.\n"
-		.. "Hovering the bar shows this table. Clicking it: every zone and level." },
+	  text = Gold("Your XP at a glance") .. "\n"
+		.. Sq(0.58, 0, 0.55) .. "  this level's XP\n"
+		.. Sq(0.95, 0.45, 0.1) .. "  the part from kills\n"
+		.. Sq(0.3, 1, 0.3) .. "  ready quests: XP when you hand them in\n"
+		.. Sq(1, 0.82, 0.1) .. "  tracked quests not done yet\n"
+		.. Sq(0, 0.39, 0.88) .. "  rested bonus\n\n"
+		.. Gold("Hover") .. " the bar: this table.   " .. Gold("Click") .. ": every zone and level." },
 	{ title = "Quests for you",
 	  target = function() return Visible(MinimapButton()) end,
-	  text = "This button opens the list of zones and dungeons with quests for your level." },
+	  text = Gold("Where to quest next?") .. "\n"
+		.. Icon("Interface\\Icons\\INV_Scroll_03") .. "  This button opens " .. White("Quests for you") .. ":\n"
+		.. "zones and dungeons with quests for your level." },
 	{ title = "Quests for you", zones = true,
 	  target = function() return Visible((Zones())) end,
-	  text = "Zones and dungeons, lowest level first: level range, quests, how many are in your log.\n"
-		.. "Right-click a zone: the world map. Untick a row to dim it." },
+	  text = Gold("Quests for you") .. "\n"
+		.. DOT .. "zones and dungeons, lowest level first\n"
+		.. DOT .. "each row: levels, quests, how many are in your log\n\n"
+		.. LEVELS .. "\n\n"
+		.. Gold("Right-click") .. " a zone: open it on the world map.\n"
+		.. Icon("Interface\\Buttons\\UI-CheckBox-Check") .. " Untick a row: it moves down to " .. White("Hidden zones") .. "." },
 	{ title = "A zone's quests", zones = true,
 	  enter = function() if ns.ShowFirstZoneQuests then ns.ShowFirstZoneQuests(true) end end,
 	  leave = function() if ns.ShowFirstZoneQuests then ns.ShowFirstZoneQuests(false) end end,
@@ -141,7 +169,10 @@ local STEPS = {
 		local win, list = Zones()
 		return Visible(list) and { Visible(win), Visible(list) }
 	  end,
-	  text = "Clicking a zone opens its quests beside the list.\nClick a quest for its page." },
+	  text = Gold("A zone's quests") .. "\n"
+		.. Gold("Click") .. " a zone: its quests open beside the list.\n"
+		.. Gold("Click") .. " a quest: its page with objectives, rewards and Wowhead.\n\n"
+		.. Grey("\"in log\": you already have that quest.") },
 	{ title = "Level range", zones = true,
 	  enter = function() if ns.ShowZoneSettings then ns.ShowZoneSettings(true) end end,
 	  leave = function() if ns.ShowZoneSettings then ns.ShowZoneSettings(false) end end,
@@ -149,9 +180,12 @@ local STEPS = {
 		local _, _, set = Zones()
 		return Visible(set)
 	  end,
-	  text = "The cogwheel: how many levels below and above yours the list covers.\n"
-		.. "Only this window uses it; Questie's level settings don't apply.\n"
-		.. "\"Show hidden quests\" brings back quests hidden in Questie." },
+	  text = Gold("Choose your level range") .. "\n"
+		.. Icon("Interface\\Icons\\INV_Misc_Gear_01") .. "  The cogwheel opens this box:\n"
+		.. DOT .. White("Levels below") .. ": how far under your level to look\n"
+		.. DOT .. White("Levels above") .. ": how far over it\n"
+		.. DOT .. White("Show hidden quests") .. ": bring back quests you hid in Questie\n\n"
+		.. Grey("Only this window uses the range; Questie's level settings don't change it.") },
 	{ title = "Quest page",
 	  enter = function()
 		local q = SomeQuest()
@@ -159,36 +193,50 @@ local STEPS = {
 	  end,
 	  leave = function() if _G.QuestWowheadBox then _G.QuestWowheadBox:Hide() end end,
 	  target = function() return Visible(_G.QuestWowheadBox) end,
-	  text = "Objectives, description, rewards, and a Wowhead link to copy.\n"
-		.. "It opens from a quest in the list, and from a Questie quest icon on the map, "
-		.. "even for a quest you haven't taken." },
+	  text = Gold("Everything about a quest") .. "\n"
+		.. DOT .. "objectives, description, rewards\n"
+		.. DOT .. "a Wowhead link: " .. White("Ctrl+C") .. " to copy\n\n"
+		.. Gold("Opens from") .. "\n"
+		.. DOT .. "a quest in the zone list\n"
+		.. DOT .. Icon("Interface\\GossipFrame\\AvailableQuestIcon") .. " a quest icon on the world map,\n"
+		.. "      even for a quest you haven't taken" },
 	{ title = "Quest tracker",
 	  target = function() return Visible(_G.ObjectiveTrackerFrame) end,
-	  text = "XP of every tracked quest, and the totals under the list.\n"
-		.. "Unfinished quests on top, lowest level first. Under the green \"Ready to turn in\" line: "
-		.. "quests to hand in, dimmed." },
+	  text = Gold("Your quest tracker, sorted") .. "\n"
+		.. DOT .. "XP next to every quest\n"
+		.. DOT .. "totals at the bottom: " .. Sq(0.4, 1, 0.4) .. " Ready   " .. Sq(1, 0.82, 0) .. " In progress\n\n"
+		.. Gold("Order") .. "\n"
+		.. "  1.  unfinished quests, lowest level first\n"
+		.. "  2.  " .. "|cff66ff66Ready to turn in|r" .. ": below the green line, dimmed" },
 	{ title = "Mob tooltips",
 	  enter = function() ExampleTooltip(true) end,
 	  leave = function() ExampleTooltip(false) end,
 	  target = function() return Visible(exampleTip) end,
-	  text = "Hover a mob your quest needs, and its tooltip gets two lines (this one is an example):\n"
-		.. "Killed: how many you killed for the quest, and the XP they gave.\n"
-		.. "Left: how many are still needed, and the XP they will bring." },
+	  text = Gold("How many more to kill?") .. "\n"
+		.. Gold("Hover") .. " a mob your quest needs. Its tooltip gets two lines:\n"
+		.. DOT .. White("Killed") .. ": kills for this quest so far, and their XP\n"
+		.. DOT .. White("Left") .. ": kills still needed, and the XP they'll bring\n\n"
+		.. Grey("The tooltip shown here is an example.") },
 	{ title = "/way",
 	  enter = function() if ns.WayDemo then ns.WayDemo(true) end end,
 	  leave = function() if ns.WayDemo then ns.WayDemo(false) end end,
 	  target = function() return Visible(_G.QuestKillXPArrow) end,
-	  text = "Got coordinates from a guide, Wowhead or chat (\"the cave is at 57, 55\")? "
-		.. "Type /way 57 55: a star appears there on the map and minimap, and this arrow leads you to it, "
-		.. "with the distance. Within 10 yards the star is reached and goes away.\n"
-		.. "Right now an example star is set just east of you." },
+	  text = Gold("Find a spot by its coordinates") .. "\n"
+		.. "A guide or chat says " .. White("\"the cave is at 57, 55\"") .. "?\n"
+		.. "  1.  Type " .. White("/way 57 55") .. "\n"
+		.. "  2.  " .. Icon("Interface\\TargetingFrame\\UI-RaidTargetingIcon_1") .. " a star appears on the map and minimap\n"
+		.. "  3.  this arrow leads you there, with the distance\n\n"
+		.. Grey("The star goes away once you reach it. An example star is set just east of you now.") },
 	{ title = "Settings",
 	  enter = function() OpenSettings(true) end,
 	  leave = function() OpenSettings(false) end,
 	  target = function() return Visible(_G.SettingsPanel) end,
 	  mark = OurListEntry,
-	  text = "Esc > Options > AddOns > John Dezzer Adventurer Guide (framed in the list): "
-		.. "what to show, and \"Show intro again\" for this tour." },
+	  text = Gold("Settings") .. "\n"
+		.. White("Esc > Options > AddOns > John Dezzer Adventurer Guide") .. Grey(" (framed on the left)") .. "\n"
+		.. DOT .. "turn each part on or off\n"
+		.. DOT .. White("Show intro again") .. ": this tour\n\n"
+		.. "|cff66ff66That's all. Good luck out there!|r" },
 }
 
 local function Done(seen)
