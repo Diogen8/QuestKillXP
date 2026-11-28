@@ -1898,7 +1898,9 @@ local function MakeOptions()
 	intro:SetText("Show intro again")
 	intro:SetScript("OnClick", function()
 		if SettingsPanel and SettingsPanel:IsShown() then pcall(HideUIPanel, SettingsPanel) end
-		if ns.StartIntro then C_Timer.After(0.2, ns.StartIntro) end
+		-- Shift-click: every step by itself, a screenshot of each (Intro.lua).
+		local start = IsShiftKeyDown() and ns.StartIntroPhotos or ns.StartIntro
+		if start then C_Timer.After(0.2, start) end
 	end)
 
 	-- Other authors' addons this one uses: on (green) or off / not installed

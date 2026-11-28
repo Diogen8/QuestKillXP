@@ -656,8 +656,27 @@ local function Start()
 	Show(1, 1)
 end
 
+-- Photo mode (Shift-click "Show intro again"): the tour goes through every
+-- step by itself and takes a game screenshot of each (Screenshots folder),
+-- for showing the tour to others. Stops if the tour is closed or a fight starts.
+local function StartPhotos()
+	if InCombatLockdown and InCombatLockdown() then return end
+	Show(1, 1)
+	local function Shoot()
+		if not cur or not (tour and tour:IsShown()) then return end
+		Screenshot()
+		C_Timer.After(1.2, function()
+			if not cur or not (tour and tour:IsShown()) then return end
+			if cur >= #STEPS then Done(true) return end
+			Show(cur + 1, 1)
+			C_Timer.After(2, Shoot)
+		end)
+	end
+	C_Timer.After(2.5, Shoot)   -- the welcome scene's models load first
+end
+
 -- ------------------------------------------------------------ for QuestKillXP.lua
-ns.StartIntro = Start
+ns.StartIntro, ns.StartIntroPhotos = Start, StartPhotos
 
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
