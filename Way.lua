@@ -112,6 +112,9 @@ local function AddWay(msg)
 	pins:AddWorldMapIconMap(wayRef, mark.map, mapID, x / 100, y / 100, HBD_PINS_WORLDMAP_SHOW_CONTINENT or 2)
 	pins:AddMinimapIconMap(wayRef, mark.mini, mapID, x / 100, y / 100, true, true)
 	wayMarks[#wayMarks + 1] = mark
+	-- The intro's example mark: no chat line, and the game's own map pin is
+	-- left alone (removing the mark would clear a pin the player set).
+	if ns.wayQuiet then return end
 	NativeWay(mark)
 	print(("|cffffd100/way|r %s %.1f, %.1f%s — right-click the star to remove."):format(
 		mark.zone or "", x, y, mark.note ~= "" and (" (" .. mark.note .. ")") or ""))
@@ -237,3 +240,24 @@ SlashCmdList.QUESTKILLXPWAY = AddWay
 
 -- ------------------------------------------------------------ for QuestKillXP.lua
 ns.ShowArrow = function() DB = ns.db ShowArrow() end
+-- For the intro: a mark a little east of the player (on) and gone again (off).
+local demoMark
+ns.WayDemo = function(on)
+	if not on then
+		if demoMark then RemoveWay(demoMark) end
+		demoMark = nil
+		return
+	end
+	if demoMark then return end
+	local mapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+	local pos = mapID and C_Map.GetPlayerMapPosition and Try(C_Map.GetPlayerMapPosition, mapID, "player")
+	if not pos then return end
+	local x, y = pos:GetXY()
+	if not (x and y) then return end
+	DB = DB or ns.db
+	ns.wayQuiet = true
+	local before = #wayMarks
+	pcall(AddWay, ("%.1f %.1f Tour example"):format(math.min(99, x * 100 + 3), y * 100))
+	ns.wayQuiet = nil
+	if #wayMarks > before then demoMark = wayMarks[#wayMarks] end
+end

@@ -1,13 +1,14 @@
 -- Quest Kill XP: the first-run tour. Once per account (QuestKillXPGlobal),
--- a few seconds after login, out of combat: the screen is dimmed around one
--- part of the addon at a time, a card beside it says what it does, an arrow
--- points at it. Back / Next / Skip. Settings has "Show intro again".
--- Its own file: the main one is near Lua's 200-locals limit.
+-- a few seconds after login, out of combat. Every step SHOWS the thing (user:
+-- no plain text, visuals): it opens the window or tooltip in question, dims
+-- the screen around it, frames it in pulsing gold, points an arrow at it and
+-- puts a short card beside it. Back / Next / Skip. Settings has
+-- "Show intro again". Its own file: the main one is near Lua's 200-locals limit.
 local _, ns = ...
 
 local PAD = 6                         -- room around the lit part
 local CARD_W = 320
-local LINE = { 0.6, 0.45, 0.15, 0.9 }  -- as the addon's tables, a bit stronger
+local LINE = { 0.6, 0.45, 0.15, 0.9 }
 
 local tour                            -- the overlay and its parts, made on first use
 local cur                             -- the step shown (nil: no tour)
@@ -24,44 +25,131 @@ local function MinimapButton()
 	return b or _G.LibDBIcon10_QuestKillXPZones or _G.QuestKillXPMinimapButton
 end
 
-local function CloseZones()
-	if openedZones and ns.ShowZones then ns.ShowZones(false) end
-	openedZones = nil
+local function Zones()
+	if ns.ZoneFrames then return ns.ZoneFrames() end
 end
 
--- The steps. target: the frame to light (none, or not on screen: the card in
--- the middle). enter / leave: run when the step opens / is left.
+-- "Quests for you" open for the steps about it, closed (if the tour opened it) for the rest.
+local function SyncZones(want)
+	local win = Zones()
+	if want then
+		if ns.ShowZones and not Visible(win) then openedZones = ns.ShowZones(true) or openedZones end
+	elseif openedZones then
+		if ns.ShowZones then ns.ShowZones(false) end
+		openedZones = nil
+	end
+end
+
+-- A quest to show the quest page with: the first tracked one, else any in the log.
+local function SomeQuest()
+	local QL = C_QuestLog
+	local id = QL and QL.GetQuestIDForQuestWatchIndex and select(2, pcall(QL.GetQuestIDForQuestWatchIndex, 1))
+	if type(id) == "number" and id > 0 then return id end
+	for q in pairs(ns.log or {}) do return q end
+end
+
+-- The example mob tooltip: what our lines look like under a quest mob's name.
+local function ExampleTooltip(on)
+	local tt = GameTooltip
+	if not on then
+		if tt.qkxExample then tt:Hide() tt.qkxExample = nil end
+		return
+	end
+	tt:SetOwner(UIParent, "ANCHOR_NONE")
+	tt:ClearAllPoints()
+	tt:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+	tt:AddLine("Gelkis Windchaser", 1, 0.1, 0.1)
+	tt:AddLine("Level 33 Humanoid", 1, 1, 1)
+	tt:AddLine(" ")
+	tt:AddLine("[33] Magram Alliance", 1, 0.82, 0)
+	tt:AddLine("   Gelkis centaur slain: 7/12", 0.8, 0.8, 0.8)
+	tt:AddLine(" ")
+	tt:AddLine("   |cff999999Killed:|r 19 |cff999999kills,|r 4,210 |cff999999XP|r", 1, 1, 1)
+	tt:AddLine("   |cff999999Left:|r      5 |cff999999kills,|r 1,100 |cff999999XP|r", 1, 1, 1)
+	tt:Show()
+	tt.qkxExample = true
+end
+
+local function OpenSettings(on)
+	local panel = _G.SettingsPanel
+	if on then
+		local cat = ns.optionsCategory
+		if cat and Settings and Settings.OpenToCategory and not Visible(panel) then
+			pcall(Settings.OpenToCategory, cat.GetID and cat:GetID() or cat)
+		end
+	elseif panel and panel:IsShown() then
+		pcall(HideUIPanel, panel)
+	end
+end
+
+-- The steps. zones: "Quests for you" must be open. enter / leave: run when
+-- the step opens / is left. target: the frame(s) to light; a step whose
+-- target is not on screen is skipped.
 local STEPS = {
 	{ title = "Quest Kill XP",
-	  text = "A short tour of what the addon does.\nNext to go on, Skip to close it." },
+	  text = "A short tour: each step opens and shows one part of the addon.\nNext to go on, Skip to close it." },
 	{ title = "XP bar",
-	  target = function() return Visible(_G.QuestKillXPBar) end,
-	  text = "Purple: this level's XP. Orange: the part from kills. Blue: rested.\n"
-		.. "Green: XP of ready quests. Yellow: XP of tracked quests not done yet.\n"
-		.. "Hover: XP by level and zone. Click: every zone and level." },
+	  enter = function() if ns.ShowBarTip then ns.ShowBarTip(true) end end,
+	  leave = function() if ns.ShowBarTip then ns.ShowBarTip(false) end end,
+	  target = function() return { Visible(_G.QuestKillXPBar), Visible(_G.QuestKillXPTip) } end,
+	  text = "Purple: this level's XP. Orange: from kills. Green / yellow: XP your quests will give.\n"
+		.. "Hovering the bar shows this table. Clicking it: every zone and level." },
 	{ title = "Quests for you",
 	  target = function() return Visible(MinimapButton()) end,
-	  text = "Zones and dungeons with quests in your level range.\nClick this button to open the list." },
-	{ title = "Quests for you",
-	  enter = function() if ns.ShowZones and not Visible(_G.QuestKillXPZones) then openedZones = ns.ShowZones(true) end end,
-	  leave = CloseZones,
-	  target = function() return Visible(_G.QuestKillXPZones) end,
-	  text = "Click a zone: its quests. Click a quest: details, rewards, Wowhead link.\n"
-		.. "Right-click a zone: the map. Cogwheel: levels below and above yours.\n"
-		.. "Untick a row to dim it." },
-	{ title = "Quest details on the map",
-	  text = "Open the world map and click a Questie quest icon, even for a quest you haven't taken: "
-		.. "objectives, description, rewards, Wowhead link.\n"
-		.. "The quest log has a Wowhead button next to the quest title." },
+	  text = "This button opens the list of zones and dungeons with quests for your level." },
+	{ title = "Quests for you", zones = true,
+	  target = function() return Visible((Zones())) end,
+	  text = "Zones and dungeons, lowest level first: level range, quests, how many are in your log.\n"
+		.. "Right-click a zone: the world map. Untick a row to dim it." },
+	{ title = "A zone's quests", zones = true,
+	  enter = function() if ns.ShowFirstZoneQuests then ns.ShowFirstZoneQuests(true) end end,
+	  leave = function() if ns.ShowFirstZoneQuests then ns.ShowFirstZoneQuests(false) end end,
+	  target = function()
+		local win, list = Zones()
+		return Visible(list) and { Visible(win), Visible(list) }
+	  end,
+	  text = "Clicking a zone opens its quests beside the list.\nClick a quest for its page." },
+	{ title = "Level range", zones = true,
+	  enter = function() if ns.ShowZoneSettings then ns.ShowZoneSettings(true) end end,
+	  leave = function() if ns.ShowZoneSettings then ns.ShowZoneSettings(false) end end,
+	  target = function()
+		local _, _, set = Zones()
+		return Visible(set)
+	  end,
+	  text = "The cogwheel: how many levels below and above yours the list covers.\n"
+		.. "Only this window uses it; Questie's level settings don't apply.\n"
+		.. "\"Show hidden quests\" brings back quests hidden in Questie." },
+	{ title = "Quest page",
+	  enter = function()
+		local q = SomeQuest()
+		if q and _G.QuestKillXP_ShowQuest then pcall(_G.QuestKillXP_ShowQuest, q) end
+	  end,
+	  leave = function() if _G.QuestWowheadBox then _G.QuestWowheadBox:Hide() end end,
+	  target = function() return Visible(_G.QuestWowheadBox) end,
+	  text = "Objectives, description, rewards, and a Wowhead link to copy.\n"
+		.. "It opens from a quest in the list, and from a Questie quest icon on the map, "
+		.. "even for a quest you haven't taken." },
 	{ title = "Quest tracker",
 	  target = function() return Visible(_G.ObjectiveTrackerFrame) end,
 	  text = "XP of every tracked quest, and the totals under the list.\n"
 		.. "Unfinished quests on top, lowest level first. Ready quests below, dimmed." },
-	{ title = "Mobs and /way",
-	  text = "Mob tooltips: kills for the quest so far, kills still needed, and their XP.\n"
-		.. "/way 57 55 puts a star on the map and an arrow that leads you there." },
-	{ title = "That's it",
-	  text = "Settings: Esc > Options > AddOns > Quest Kill XP.\nThis tour can be shown again from there." },
+	{ title = "Mob tooltips",
+	  enter = function() ExampleTooltip(true) end,
+	  leave = function() ExampleTooltip(false) end,
+	  target = function() return GameTooltip.qkxExample and Visible(GameTooltip) end,
+	  text = "An example. Under a quest mob's name: Killed, how many you killed for the quest and their XP; "
+		.. "Left, how many are still needed and the XP they bring." },
+	{ title = "/way",
+	  enter = function() if ns.WayDemo then ns.WayDemo(true) end end,
+	  leave = function() if ns.WayDemo then ns.WayDemo(false) end end,
+	  target = function() return Visible(_G.QuestKillXPArrow) end,
+	  text = "/way 57 55 puts a star on the map and minimap; this arrow leads you to it.\n"
+		.. "An example star is set just east of you now; it goes when you leave this step." },
+	{ title = "Settings",
+	  enter = function() OpenSettings(true) end,
+	  leave = function() OpenSettings(false) end,
+	  target = function() return Visible(_G.SettingsPanel) end,
+	  text = "Esc > Options > AddOns > Quest Kill XP: what to show, and \"Show intro again\" for this tour." },
 }
 
 local function Done(seen)
@@ -71,29 +159,38 @@ local function Done(seen)
 	end
 	local s = cur and STEPS[cur]
 	if s and s.leave then pcall(s.leave) end
+	SyncZones(false)
 	cur = nil
 	if tour then tour:Hide() end
 end
 
--- The lit part's rectangle on UIParent's scale, padded; nil when none.
-local function Rect(f)
-	if not f then return end
-	local k = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
-	local l, r, t, b = f:GetLeft() * k, f:GetRight() * k, f:GetTop() * k, f:GetBottom() * k
-	return l - PAD, b - PAD, r + PAD, t + PAD
+-- The lit area on UIParent's scale, padded: one frame, or the box around several.
+local function Rect(t)
+	if type(t) ~= "table" then return end
+	local list = t.GetLeft and { t } or t
+	local l, b, r, tp
+	local k0 = UIParent:GetEffectiveScale()
+	for _, f in pairs(list) do
+		if f and f.GetLeft and f:GetLeft() then
+			local k = f:GetEffectiveScale() / k0
+			local fl, fr, ft, fb = f:GetLeft() * k, f:GetRight() * k, f:GetTop() * k, f:GetBottom() * k
+			l, r = math.min(l or fl, fl), math.max(r or fr, fr)
+			b, tp = math.min(b or fb, fb), math.max(tp or ft, ft)
+		end
+	end
+	if not l then return end
+	return l - PAD, b - PAD, r + PAD, tp + PAD
 end
 
 local function Layout()
 	local s = cur and STEPS[cur]
 	if not s then return end
-	local f = s.target and s.target()
 	local W, H = UIParent:GetWidth(), UIParent:GetHeight()
-	local l, b, r, t = Rect(f)
+	local l, b, r, t = Rect(s.target and s.target())
 	local d = tour.dims
 	for _, x in ipairs(d) do x:ClearAllPoints() end
 	local hl = tour.lit
 	if not l then
-		-- Nothing to light: the whole screen dimmed, the card in the middle.
 		d[1]:SetAllPoints(tour)
 		for i = 2, 4 do d[i]:Hide() end
 		d[1]:Show()
@@ -115,7 +212,6 @@ local function Layout()
 	d[4]:SetPoint("BOTTOMLEFT", tour, "BOTTOMLEFT", r, b)
 	d[4]:SetPoint("TOPRIGHT", tour, "BOTTOMLEFT", W, t)
 	for _, x in ipairs(d) do x:Show() end
-	-- A gold frame around it.
 	hl[1]:SetPoint("BOTTOMLEFT", tour, "BOTTOMLEFT", l, t - 2)
 	hl[1]:SetPoint("TOPRIGHT", tour, "BOTTOMLEFT", r, t)
 	hl[2]:SetPoint("BOTTOMLEFT", tour, "BOTTOMLEFT", l, b)
@@ -125,24 +221,39 @@ local function Layout()
 	hl[4]:SetPoint("BOTTOMLEFT", tour, "BOTTOMLEFT", r - 2, b)
 	hl[4]:SetPoint("TOPRIGHT", tour, "BOTTOMLEFT", r, t)
 	for _, e in ipairs(hl) do e:Show() end
-	-- The card above the lit part when it is low on the screen, else below;
-	-- the arrow between them, pointing at it.
+	-- The card beside the lit part where there is most room: above or below
+	-- it, else left or right of it (a tall part like the tracker); the arrow
+	-- between them, pointing at it.
 	local card, arrow = tour.card, tour.arrow
 	local ch = card:GetHeight() or 120
-	local cx = math.max(CARD_W / 2 + 10, math.min(W - CARD_W / 2 - 10, (l + r) / 2))
+	local room = { up = H - t, down = b, left = l, right = W - r }
 	card:ClearAllPoints()
 	arrow:ClearAllPoints()
-	local ax = math.max(l + 12, math.min(r - 12, (l + r) / 2))
-	if (t + b) / 2 < H / 2 then
-		local y = math.min(H - ch - 10, t + 48)
-		card:SetPoint("BOTTOM", tour, "BOTTOMLEFT", cx, y)
-		arrow:SetPoint("BOTTOM", tour, "BOTTOMLEFT", ax, t + 4)
-		arrow:SetRotation(math.pi)          -- pointing down
+	local need = ch + 60
+	if room.up >= need or room.down >= need then
+		local cx = math.max(CARD_W / 2 + 10, math.min(W - CARD_W / 2 - 10, (l + r) / 2))
+		local ax = math.max(l + 12, math.min(r - 12, (l + r) / 2))
+		if room.up >= need and (room.up >= room.down or room.down < need) then
+			card:SetPoint("BOTTOM", tour, "BOTTOMLEFT", cx, t + 48)
+			arrow:SetPoint("BOTTOM", tour, "BOTTOMLEFT", ax, t + 4)
+			arrow:SetRotation(math.pi)          -- pointing down
+		else
+			card:SetPoint("TOP", tour, "BOTTOMLEFT", cx, b - 48)
+			arrow:SetPoint("TOP", tour, "BOTTOMLEFT", ax, b - 4)
+			arrow:SetRotation(0)                -- pointing up
+		end
 	else
-		local y = math.max(ch + 10, b - 48)
-		card:SetPoint("TOP", tour, "BOTTOMLEFT", cx, y)
-		arrow:SetPoint("TOP", tour, "BOTTOMLEFT", ax, b - 4)
-		arrow:SetRotation(0)                -- pointing up
+		local cy = math.max(ch / 2 + 10, math.min(H - ch / 2 - 10, (b + t) / 2))
+		local ay = math.max(b + 12, math.min(t - 12, (b + t) / 2))
+		if room.left >= room.right then
+			card:SetPoint("RIGHT", tour, "BOTTOMLEFT", l - 48, cy)
+			arrow:SetPoint("RIGHT", tour, "BOTTOMLEFT", l - 4, ay)
+			arrow:SetRotation(-math.pi / 2)     -- pointing right
+		else
+			card:SetPoint("LEFT", tour, "BOTTOMLEFT", r + 48, cy)
+			arrow:SetPoint("LEFT", tour, "BOTTOMLEFT", r + 4, ay)
+			arrow:SetRotation(math.pi / 2)      -- pointing left
+		end
 	end
 	arrow:Show()
 end
@@ -163,8 +274,8 @@ local function MakeTour()
 		tx:SetColorTexture(0, 0, 0, 0.55)
 		tour.dims[i] = f
 	end
-	-- The gold frame and the arrow on a layer above the dimming (a frame's own
-	-- textures draw under its child frames).
+	-- The gold frame and the arrow above the dimming (a frame's own textures
+	-- draw under its child frames).
 	local top = CreateFrame("Frame", nil, tour)
 	top:SetAllPoints(tour)
 	top:SetFrameLevel(tour:GetFrameLevel() + 5)
@@ -175,7 +286,7 @@ local function MakeTour()
 		tour.lit[i] = tx
 	end
 	local arrow = top:CreateTexture(nil, "OVERLAY")
-	arrow:SetSize(36, 36)
+	arrow:SetSize(48, 48)
 	arrow:SetTexture("Interface\\Minimap\\MinimapArrow")
 	arrow:SetVertexColor(1, 0.82, 0)
 	tour.arrow = arrow
@@ -212,7 +323,6 @@ local function MakeTour()
 	local line = card:CreateTexture(nil, "BORDER")
 	line:SetColorTexture(unpack(LINE))
 	line:SetHeight(1)
-	card.line = line
 	local function Btn(text, onClick)
 		local b = CreateFrame("Button", nil, card, "UIPanelButtonTemplate")
 		b:SetSize(70, 22)
@@ -232,7 +342,7 @@ local function MakeTour()
 	line:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -6, 40)
 	tour.card = card
 
-	-- Follows the lit part (a window may move), and the gold frame pulses.
+	-- Follows the lit part (a window may move or redraw); the gold pulses.
 	local wait, clock = 0, 0
 	tour:SetScript("OnUpdate", function(_, elapsed)
 		clock = clock + elapsed
@@ -248,16 +358,18 @@ local function MakeTour()
 	tour:Hide()
 end
 
--- Step i; dir: +1 / -1 skips a step whose part is not there in that direction.
+-- Step i; dir: +1 / -1, the way to go past a step whose part is not there.
 Show = function(i, dir)
 	if not tour then MakeTour() end
 	local old = cur and STEPS[cur]
-	if old and old.leave and cur ~= i then pcall(old.leave) end
+	if old and old.leave then pcall(old.leave) end
+	cur = nil
 	dir = dir or 1
 	while STEPS[i] do
 		local s = STEPS[i]
+		SyncZones(s.zones)
 		if s.enter then pcall(s.enter) end
-		if not s.target or s.target() then break end
+		if not s.target or Rect(s.target()) then break end
 		if s.leave then pcall(s.leave) end
 		i = i + dir
 	end
@@ -275,6 +387,8 @@ Show = function(i, dir)
 	card.next:SetText(i == #STEPS and "Done" or "Next")
 	card:SetHeight(20 + 10 + (card.text:GetStringHeight() or 40) + 16 + 40)
 	tour:Show()
+	-- Windows opened by enter lay themselves out over the next frame.
+	C_Timer.After(0.05, Layout)
 	Layout()
 end
 
@@ -299,18 +413,19 @@ ev:SetScript("OnEvent", function(_, event)
 			C_Timer.After(6, function() if not cur then Start() end end)
 		end
 	elseif event == "PLAYER_REGEN_DISABLED" then
-		-- A fight: out of the way, back where it was afterwards.
+		-- A fight: out of the way (with what it opened), back where it was afterwards.
 		if cur and tour and tour:IsShown() then
 			pausedAt = cur
 			local s = STEPS[cur]
 			if s and s.leave then pcall(s.leave) end
+			SyncZones(false)
+			cur = nil
 			tour:Hide()
 		end
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		if pausedAt then
 			local i = pausedAt
 			pausedAt = nil
-			cur = nil
 			Show(i, 1)
 		end
 	end

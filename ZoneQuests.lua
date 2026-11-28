@@ -788,6 +788,7 @@ local function MakeZoneWin()
 	end)
 	set:HookScript("OnShow", ShowCount)
 	set:SetHeight(88)
+	zoneWin.settings = set   -- the intro opens it
 	gear:SetScript("OnClick", function() set:SetShown(not set:IsShown()) end)
 
 	zoneWin.tabDungeons = ZoneTab("Dungeons", "dungeons")
@@ -933,4 +934,20 @@ ns.ShowZones = function(show)
 		return true
 	end
 	if zoneWin then zoneWin:Hide() end
+end
+-- For the intro: the first row's quest list, and the cogwheel's settings.
+ns.ShowFirstZoneQuests = function(on)
+	local p = zoneWin and zoneWin.quests
+	if on then
+		local r = zoneRows[1]
+		if r and r.zone and not (p and p:IsShown()) then ShowZoneQuests(r.zone) end
+	elseif p then
+		p:Hide()
+	end
+end
+ns.ShowZoneSettings = function(on)
+	if zoneWin and zoneWin.settings then zoneWin.settings:SetShown(on and true or false) end
+end
+ns.ZoneFrames = function()
+	return zoneWin, zoneWin and zoneWin.quests, zoneWin and zoneWin.settings
 end

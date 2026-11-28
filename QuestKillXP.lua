@@ -1945,6 +1945,7 @@ local function MakeOptions()
 
 	local cat = Settings.RegisterCanvasLayoutCategory(f, "Quest Kill XP")
 	Settings.RegisterAddOnCategory(cat)
+	ns.optionsCategory = cat   -- the intro opens this page
 end
 
 -- ------------------------------------------------------------ events
@@ -2145,3 +2146,11 @@ end)
 ns.Plain, ns.Num, ns.Try, ns.QModule = Plain, Num, Try, QModule
 ns.StartHandDrag, ns.StopHandDrag = StartHandDrag, StopHandDrag
 ns.log, ns.QuestRewardXP = log, QuestRewardXP
+-- For the intro: the XP bar's tooltip shown (true) or hidden, as on hover.
+ns.ShowBarTip = function(on)
+	if on then
+		if killBar and killBar:IsVisible() then StatsTooltip(killBar) end
+	else
+		HideStatsTooltip()
+	end
+end
