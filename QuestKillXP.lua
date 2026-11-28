@@ -1079,6 +1079,7 @@ end
 local PlaceKillBar, RaiseTick
 do
 local BAR_TALL = 1.6
+local BAR_SHRINK = 0.7 -- the bar and its texts at 70% (user: "30% less tall")
 local raised, raisePending = {}, false
 
 local function Points(f)
@@ -1210,16 +1211,21 @@ function PlaceKillBar()
 		-- grows into the free gaps; LowerBars above still puts back anything
 		-- moved earlier in this session.
 		if gapUp then up = math.min(up, math.max(0, gapUp - 1) / s) end
+		-- The whole bar and its texts 30% lower (user, 2026-11-29): the same
+		-- middle, half the cut off the top and half off the bottom.
+		local total = h + up + down
+		local cut = total * (1 - BAR_SHRINK)
+		up, down = up - cut / 2, down - cut / 2
 		killBar:SetPoint("TOPLEFT", xpBar, "TOPLEFT", 0, up)
 		killBar:SetPoint("BOTTOMRIGHT", xpBar, "BOTTOMRIGHT", 0, -down)
 		killBar:SetFrameLevel(xpBar:GetFrameLevel() + 20)
-		-- Text: twice the small font, but no taller than the bar allows.
-		local total = h + up + down
+		-- Text: twice the small font, but no taller than the bar allowed
+		-- before, then 30% smaller with it.
 		for _, fs in ipairs(killBar.texts or {}) do
 			local font = fs:GetFont()
 			if font and fs.baseSize then
-				local size = math.min(fs.baseSize * 2, math.floor(total * 0.7)) * (fs.sizeFactor or 1)
-				fs:SetFont(font, math.max(8, math.floor(size + 0.5)), "OUTLINE")
+				local size = math.min(fs.baseSize * 2, math.floor(total * 0.7)) * (fs.sizeFactor or 1) * BAR_SHRINK
+				fs:SetFont(font, math.max(6, math.floor(size + 0.5)), "OUTLINE")
 			end
 		end
 	else
