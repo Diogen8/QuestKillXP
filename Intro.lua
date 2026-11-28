@@ -389,7 +389,7 @@ local function MakeTour()
 	scene:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 2, -6)
 	scene:SetPoint("TOPRIGHT", head, "BOTTOMRIGHT", -2, -6)
 	scene:SetHeight(SCENE_H)
-	scene:SetClipsChildren(true)
+	if scene.SetClipsChildren then scene:SetClipsChildren(true) end
 	scene.art = scene:CreateTexture(nil, "BACKGROUND")
 	scene.art:SetAllPoints(scene)
 	scene.art:SetTexCoord(0, 1, 0.2, 0.8)
