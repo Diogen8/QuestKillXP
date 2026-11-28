@@ -981,6 +981,11 @@ end
 ns.ShowZoneSettings = function(on)
 	if zoneWin and zoneWin.settings then zoneWin.settings:SetShown(on and true or false) end
 end
+ns.FirstListedQuest = function()
+	local r = zoneRows[1]
+	local q = r and r.zone and r.zone.quests and r.zone.quests[1]
+	return q and q.id
+end
 ns.ZoneFrames = function()
 	return zoneWin, zoneWin and zoneWin.quests, zoneWin and zoneWin.settings
 end

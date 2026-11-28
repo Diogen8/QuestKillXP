@@ -8,6 +8,7 @@ local _, ns = ...
 
 local PAD = 6                         -- room around the lit part
 local CARD_W = 350
+local WIDE_W = 540                    -- a card with a picture
 local SCENE_H = 150                   -- the welcome picture's height
 local LINE = { 0.6, 0.45, 0.15, 0.9 }
 
@@ -39,14 +40,6 @@ local function SyncZones(want)
 		if ns.ShowZones then ns.ShowZones(false) end
 		openedZones = nil
 	end
-end
-
--- A quest to show the quest page with: the first tracked one, else any in the log.
-local function SomeQuest()
-	local QL = C_QuestLog
-	local id = QL and QL.GetQuestIDForQuestWatchIndex and select(2, pcall(QL.GetQuestIDForQuestWatchIndex, 1))
-	if type(id) == "number" and id > 0 then return id end
-	for q in pairs(ns.log or {}) do return q end
 end
 
 -- The example mob tooltip: what our lines look like under a quest mob's name.
@@ -125,6 +118,30 @@ local DOT = "  •  "
 local LEVELS = Sq(0.25, 0.75, 0.25) .. " easy   " .. Sq(1, 1, 0) .. " your level   "
 	.. Sq(1, 0.5, 0.25) .. " hard   " .. Sq(1, 0.1, 0.1) .. " very hard"
 
+-- A Questie icon of a quest not taken yet on the minimap, the nearest to its
+-- centre (the map step frames it, the next step opens its quest's page).
+local mapIcon, mapQuest
+local function MinimapQuestIcon()
+	if not (_G.Minimap and Minimap:GetCenter()) then return end
+	local mx, my = Minimap:GetCenter()
+	local best, bestD
+	local i = 1
+	while _G["QuestieFrame" .. i] do
+		local f = _G["QuestieFrame" .. i]
+		local d = f.data
+		if f.miniMapIcon and f:IsVisible() and type(d) == "table" and d.Type == "available" and tonumber(d.Id)
+			and not (f.texture and select(4, f.texture:GetVertexColor()) == 0) then
+			local x, y = f:GetCenter()
+			if x then
+				local dist = (x - mx) ^ 2 + (y - my) ^ 2
+				if not bestD or dist < bestD then best, bestD = f, dist end
+			end
+		end
+		i = i + 1
+	end
+	return best
+end
+
 -- The steps. zones: "Quests for you" must be open. enter / leave: run when
 -- the step opens / is left. target: the frame(s) to light; a step whose
 -- target is not on screen is skipped. text: a string or a function.
@@ -167,12 +184,29 @@ local STEPS = {
 	  leave = function() if ns.ShowFirstZoneQuests then ns.ShowFirstZoneQuests(false) end end,
 	  target = function()
 		local win, list = Zones()
-		return Visible(list) and { Visible(win), Visible(list) }
+		-- A quest page the player opened from the list is lit too.
+		return Visible(list) and { Visible(win), Visible(list), Visible(_G.QuestWowheadBox) }
 	  end,
 	  text = Gold("A zone's quests") .. "\n"
-		.. Gold("Click") .. " a zone: its quests open beside the list.\n"
-		.. Gold("Click") .. " a quest: its page with objectives, rewards and Wowhead.\n\n"
+		.. Gold("Click") .. " a zone: its quests open beside the list.\n\n"
 		.. Grey("\"in log\": you already have that quest.") },
+	{ title = "Quest page", zones = true,
+	  enter = function()
+		if ns.ShowFirstZoneQuests then ns.ShowFirstZoneQuests(true) end
+		local q = ns.FirstListedQuest and ns.FirstListedQuest()
+		if q and _G.QuestKillXP_ShowQuest then pcall(_G.QuestKillXP_ShowQuest, q) end
+	  end,
+	  leave = function()
+		if _G.QuestWowheadBox then _G.QuestWowheadBox:Hide() end
+		if ns.ShowFirstZoneQuests then ns.ShowFirstZoneQuests(false) end
+	  end,
+	  target = function()
+		local win, list = Zones()
+		return Visible(_G.QuestWowheadBox) and { Visible(win), Visible(list), Visible(_G.QuestWowheadBox) }
+	  end,
+	  text = Gold("Click a quest: its page") .. "\n"
+		.. DOT .. "objectives, description, rewards\n"
+		.. DOT .. "a Wowhead link: " .. White("Ctrl+C") .. " to copy" },
 	{ title = "Level range", zones = true,
 	  enter = function() if ns.ShowZoneSettings then ns.ShowZoneSettings(true) end end,
 	  leave = function() if ns.ShowZoneSettings then ns.ShowZoneSettings(false) end end,
@@ -186,20 +220,32 @@ local STEPS = {
 		.. DOT .. White("Levels above") .. ": how far over it\n"
 		.. DOT .. White("Show hidden quests") .. ": bring back quests you hid in Questie\n\n"
 		.. Grey("Only this window uses the range; Questie's level settings don't change it.") },
-	{ title = "Quest page",
+	{ title = "Quests on the map", wide = true,
+	  picture = { "Interface\\AddOns\\QuestKillXP\\Media\\MapClick", 453 / 512 },
 	  enter = function()
-		local q = SomeQuest()
-		if q and _G.QuestKillXP_ShowQuest then pcall(_G.QuestKillXP_ShowQuest, q) end
+		mapIcon = MinimapQuestIcon()
+		mapQuest = mapIcon and tonumber(mapIcon.data.Id) or nil
+	  end,
+	  target = function() return Visible(_G.Minimap) end,
+	  mark = function() return Visible(mapIcon) end,
+	  text = Gold("Quests you haven't taken yet") .. "\n"
+		.. Gold("Click") .. " a " .. Icon("Interface\\GossipFrame\\AvailableQuestIcon")
+		.. " quest icon on the world map or the minimap, and its page opens, as in the picture.\n"
+		.. Grey("The framed icon on your minimap is one of them; the next step opens its page.") },
+	{ title = "A quest from the map",
+	  enter = function()
+		-- Only with a quest icon found on the minimap (else this step is skipped).
+		if mapQuest and _G.QuestKillXP_ShowQuest then pcall(_G.QuestKillXP_ShowQuest, mapQuest) end
 	  end,
 	  leave = function() if _G.QuestWowheadBox then _G.QuestWowheadBox:Hide() end end,
-	  target = function() return Visible(_G.QuestWowheadBox) end,
-	  text = Gold("Everything about a quest") .. "\n"
+	  target = function()
+		return Visible(_G.QuestWowheadBox) and { Visible(_G.QuestWowheadBox), Visible(_G.Minimap) }
+	  end,
+	  mark = function() return Visible(mapIcon) end,
+	  text = Gold("The page of a quest you haven't taken") .. "\n"
 		.. DOT .. "objectives, description, rewards\n"
 		.. DOT .. "a Wowhead link: " .. White("Ctrl+C") .. " to copy\n\n"
-		.. Gold("Opens from") .. "\n"
-		.. DOT .. "a quest in the zone list\n"
-		.. DOT .. Icon("Interface\\GossipFrame\\AvailableQuestIcon") .. " a quest icon on the world map,\n"
-		.. "      even for a quest you haven't taken" },
+		.. Grey("Items and money show once the quest is in your log.") },
 	{ title = "Quest tracker",
 	  target = function()
 		return Visible(_G.ObjectiveTrackerFrame) and { Visible(_G.ObjectiveTrackerFrame),
@@ -343,7 +389,8 @@ local function Layout()
 	arrow:ClearAllPoints()
 	local need = ch + 60
 	if room.up >= need or room.down >= need then
-		local cx = math.max(CARD_W / 2 + 10, math.min(W - CARD_W / 2 - 10, (l + r) / 2))
+		local cw = card:GetWidth() or CARD_W
+		local cx = math.max(cw / 2 + 10, math.min(W - cw / 2 - 10, (l + r) / 2))
 		local ax = math.max(l + 12, math.min(r - 12, (l + r) / 2))
 		if room.up >= need and (room.up >= room.down or room.down < need) then
 			card:SetPoint("BOTTOM", tour, "BOTTOMLEFT", cx, t + 48)
@@ -460,6 +507,9 @@ local function MakeTour()
 	scene.pet:SetPoint("BOTTOM", scene, "BOTTOM", 70, 0)
 	scene:Hide()
 	card.scene = scene
+	-- A picture (e.g. the world map with a quest icon clicked), for wide cards.
+	card.pic = card:CreateTexture(nil, "ARTWORK")
+	card.pic:Hide()
 	card.text = card:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	card.text:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 6, -10)
 	card.text:SetWidth(CARD_W - 28)
@@ -555,13 +605,26 @@ Show = function(i, dir)
 	card.text:SetText(type(s.text) == "function" and s.text() or s.text)
 	card.back:SetEnabled(i > 1)
 	card.next:SetText(i == #STEPS and "Done" or "Next")
-	-- The welcome picture on the first step only; the text under it.
+	-- Wide for a picture; the welcome scene or the picture on top, the text under it.
+	local width = s.wide and WIDE_W or CARD_W
+	card:SetWidth(width)
+	card.text:SetWidth(width - 28)
 	local sceneH = 0
+	card.scene:Hide()
+	card.pic:Hide()
 	if s.scene then
 		ShowScene(card.scene)
 		sceneH = SCENE_H + 6
-	else
-		card.scene:Hide()
+	elseif s.picture then
+		local picW = width - 16
+		local picH = math.floor(picW * s.picture[2] * 512 / 1024)
+		card.pic:SetTexture(s.picture[1])
+		card.pic:SetTexCoord(0, 1, 0, s.picture[2])
+		card.pic:ClearAllPoints()
+		card.pic:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -30)
+		card.pic:SetSize(picW, picH)
+		card.pic:Show()
+		sceneH = picH + 6
 	end
 	card.text:ClearAllPoints()
 	card.text:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -24 - sceneH - 10)
