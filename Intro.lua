@@ -218,7 +218,10 @@ local STEPS = {
 	-- quest page that click opened. arrow: icon x, y -> page x, y in the
 	-- picture's 1024-wide pixels.
 	{ title = "Quests on the map", big = true,
-	  picture = { "Interface\\AddOns\\QuestKillXP\\Media\\MapClick", 453 / 512, arrow = { 286, 256, 784, 214 } },
+	  -- crop: the part shown (x1, y1, x2, y2 in the same pixels), zoomed in
+	  -- (user: too small to see): the map's middle, the quest list, the page.
+	  picture = { "Interface\\AddOns\\QuestKillXP\\Media\\MapClick", 453 / 512, arrow = { 286, 256, 784, 214 },
+		crop = { 140, 56, 1024, 400 } },
 	  text = Gold("Quests you haven't taken yet") .. "\n"
 		.. Gold("Click") .. " a " .. Icon("Interface\\GossipFrame\\AvailableQuestIcon")
 		.. " quest icon on the world map or the minimap: its page opens, with objectives, rewards "
@@ -333,7 +336,8 @@ local function Layout()
 		for _, e in ipairs(hl) do e:Hide() end
 		tour.arrow:Hide()
 		tour.card:ClearAllPoints()
-		tour.card:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
+		-- A big picture exactly in the middle; other cards a little above it.
+		tour.card:SetPoint("CENTER", UIParent, "CENTER", 0, s.big and 0 or 60)
 		return
 	end
 	l, b = math.max(0, l), math.max(0, b)
@@ -597,7 +601,17 @@ Show = function(i, dir)
 	card.next:SetText(i == #STEPS and "Done" or "Next")
 	-- Wide for a picture; the welcome scene or the picture on top, the text under it.
 	local width = s.wide and WIDE_W or CARD_W
-	if s.big then width = math.max(CARD_W, math.min(UIParent:GetWidth() - 80, 1080)) end
+	-- Big: the picture as large as the screen allows (its text and buttons
+	-- under it need about 170), the card in the middle of the screen.
+	local bigPicW
+	if s.big and s.picture then
+		local c = s.picture.crop or { 0, 0, 1024, s.picture[2] * 512 }
+		local aspect = (c[4] - c[2]) / (c[3] - c[1])
+		bigPicW = math.min(UIParent:GetWidth() - 40, (UIParent:GetHeight() - 40 - 170) / aspect)
+		width = math.max(CARD_W, math.floor(bigPicW + 16))
+	elseif s.big then
+		width = math.max(CARD_W, math.min(UIParent:GetWidth() - 80, 1080))
+	end
 	card:SetWidth(width)
 	card.text:SetWidth(width - 28)
 	local sceneH = 0
@@ -610,9 +624,11 @@ Show = function(i, dir)
 		sceneH = SCENE_H + 6
 	elseif s.picture then
 		local picW = width - 16
-		local picH = math.floor(picW * s.picture[2] * 512 / 1024)
+		-- The part shown: crop in the picture's 1024 x 512 pixels (all of it if none).
+		local c = s.picture.crop or { 0, 0, 1024, s.picture[2] * 512 }
+		local picH = math.floor(picW * (c[4] - c[2]) / (c[3] - c[1]))
 		card.pic:SetTexture(s.picture[1])
-		card.pic:SetTexCoord(0, 1, 0, s.picture[2])
+		card.pic:SetTexCoord(c[1] / 1024, c[3] / 1024, c[2] / 512, c[4] / 512)
 		card.pic:ClearAllPoints()
 		card.pic:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -30)
 		card.pic:SetSize(picW, picH)
@@ -620,8 +636,9 @@ Show = function(i, dir)
 		sceneH = picH + 6
 		local a = s.picture.arrow
 		if a then
-			local f = picW / 1024
-			local x1, y1, x2, y2 = a[1] * f, a[2] * f, a[3] * f, a[4] * f
+			local f = picW / (c[3] - c[1])
+			local x1, y1 = (a[1] - c[1]) * f, (a[2] - c[2]) * f
+			local x2, y2 = (a[3] - c[1]) * f, (a[4] - c[2]) * f
 			local dx, dy = x2 - x1, y2 - y1
 			local len = math.sqrt(dx * dx + dy * dy)
 			if len > 40 then
