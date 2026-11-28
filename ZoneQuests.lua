@@ -535,7 +535,40 @@ local function FillZones()
 	end
 	local here = GetRealZoneText and Plain(GetRealZoneText())
 	local y = 0
+	-- A band "Hidden zones" / "Hidden dungeons" above the unticked rows (they come last).
+	local head = zoneWin.hiddenHead
+	if not head then
+		head = CreateFrame("Frame", nil, zoneWin.content)
+		head:SetHeight(ZT_ROW)
+		local bg = head:CreateTexture(nil, "BACKGROUND")
+		bg:SetAllPoints(head)
+		bg:SetColorTexture(0.45, 0.32, 0.08, 0.35)
+		for _, x in ipairs({ 0, ZT_W - 1 }) do
+			local l = head:CreateTexture(nil, "BORDER")
+			l:SetColorTexture(unpack(ZT_LINE))
+			l:SetWidth(1)
+			l:SetPoint("TOPLEFT", head, "TOPLEFT", x, 0)
+			l:SetPoint("BOTTOMLEFT", head, "BOTTOMLEFT", x, 0)
+		end
+		local under = head:CreateTexture(nil, "BORDER")
+		under:SetColorTexture(unpack(ZT_LINE))
+		under:SetHeight(1)
+		under:SetPoint("BOTTOMLEFT")
+		under:SetPoint("BOTTOMRIGHT")
+		head.text = head:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		head.text:SetPoint("LEFT", 22, 0)
+		zoneWin.hiddenHead = head
+	end
+	head:Hide()
 	for i, z in ipairs(list) do
+		if z.hidden and not head:IsShown() then
+			head:ClearAllPoints()
+			head:SetPoint("TOPLEFT", zoneWin.content, "TOPLEFT", 0, -y)
+			head:SetPoint("TOPRIGHT", zoneWin.content, "TOPRIGHT", 0, -y)
+			head.text:SetText(mode == "zones" and "Hidden zones" or "Hidden dungeons")
+			head:Show()
+			y = y + ZT_ROW
+		end
 		local r = ZoneRow(i)
 		r.zone = z
 		r:ClearAllPoints()
@@ -550,8 +583,8 @@ local function FillZones()
 		else
 			r.name:SetTextColor(1, 1, 1)
 		end
-		-- An unticked row is barely visible, all of it.
-		r:SetAlpha(z.hidden and 0.3 or 1)
+		-- An unticked row faded, all of it (0.3 was too faint: user).
+		r:SetAlpha(z.hidden and 0.6 or 1)
 		local one = z.min == z.max
 		r.lvOne:SetText(one and (LevelHex(z.min, z.minId) .. z.min .. "|r") or "")
 		r.lvMin:SetText(one and "" or (LevelHex(z.min, z.minId) .. z.min .. "|r"))
