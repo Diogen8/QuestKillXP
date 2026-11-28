@@ -118,30 +118,6 @@ local DOT = "  •  "
 local LEVELS = Sq(0.25, 0.75, 0.25) .. " easy   " .. Sq(1, 1, 0) .. " your level   "
 	.. Sq(1, 0.5, 0.25) .. " hard   " .. Sq(1, 0.1, 0.1) .. " very hard"
 
--- A Questie icon of a quest not taken yet on the minimap, the nearest to its
--- centre (the map step frames it, the next step opens its quest's page).
-local mapIcon, mapQuest
-local function MinimapQuestIcon()
-	if not (_G.Minimap and Minimap:GetCenter()) then return end
-	local mx, my = Minimap:GetCenter()
-	local best, bestD
-	local i = 1
-	while _G["QuestieFrame" .. i] do
-		local f = _G["QuestieFrame" .. i]
-		local d = f.data
-		if f.miniMapIcon and f:IsVisible() and type(d) == "table" and d.Type == "available" and tonumber(d.Id)
-			and not (f.texture and select(4, f.texture:GetVertexColor()) == 0) then
-			local x, y = f:GetCenter()
-			if x then
-				local dist = (x - mx) ^ 2 + (y - my) ^ 2
-				if not bestD or dist < bestD then best, bestD = f, dist end
-			end
-		end
-		i = i + 1
-	end
-	return best
-end
-
 -- The steps. zones: "Quests for you" must be open. enter / leave: run when
 -- the step opens / is left. target: the frame(s) to light; a step whose
 -- target is not on screen is skipped. text: a string or a function.
@@ -195,9 +171,26 @@ local STEPS = {
 		if ns.ShowFirstZoneQuests then ns.ShowFirstZoneQuests(true) end
 		local q = ns.FirstListedQuest and ns.FirstListedQuest()
 		if q and _G.QuestKillXP_ShowQuest then pcall(_G.QuestKillXP_ShowQuest, q) end
+		-- The page under the zone's quest list (the place the user showed),
+		-- not over the table; its own place is put back when the step is left.
+		local box, _, list = _G.QuestWowheadBox, Zones()
+		if Visible(box) and Visible(list) then
+			box.qkxOldPoints = {}
+			for i = 1, box:GetNumPoints() do box.qkxOldPoints[i] = { box:GetPoint(i) } end
+			box:ClearAllPoints()
+			box:SetPoint("TOPLEFT", list, "BOTTOMLEFT", 0, -6)
+		end
 	  end,
 	  leave = function()
-		if _G.QuestWowheadBox then _G.QuestWowheadBox:Hide() end
+		local box = _G.QuestWowheadBox
+		if box then
+			box:Hide()
+			if box.qkxOldPoints then
+				box:ClearAllPoints()
+				for _, p in ipairs(box.qkxOldPoints) do box:SetPoint(unpack(p)) end
+				box.qkxOldPoints = nil
+			end
+		end
 		if ns.ShowFirstZoneQuests then ns.ShowFirstZoneQuests(false) end
 	  end,
 	  target = function()
@@ -220,31 +213,16 @@ local STEPS = {
 		.. DOT .. White("Levels above") .. ": how far over it\n"
 		.. DOT .. White("Show hidden quests") .. ": bring back quests you hid in Questie\n\n"
 		.. Grey("Only this window uses the range; Questie's level settings don't change it.") },
-	{ title = "Quests on the map", wide = true,
-	  picture = { "Interface\\AddOns\\QuestKillXP\\Media\\MapClick", 453 / 512 },
-	  enter = function()
-		mapIcon = MinimapQuestIcon()
-		mapQuest = mapIcon and tonumber(mapIcon.data.Id) or nil
-	  end,
-	  target = function() return Visible(_G.Minimap) end,
-	  mark = function() return Visible(mapIcon) end,
+	-- A picture, big, in the middle of the screen: the world map with a quest
+	-- icon, our arrow from it (a gap at the icon so it stays visible) to the
+	-- quest page that click opened. arrow: icon x, y -> page x, y in the
+	-- picture's 1024-wide pixels.
+	{ title = "Quests on the map", big = true,
+	  picture = { "Interface\\AddOns\\QuestKillXP\\Media\\MapClick", 453 / 512, arrow = { 286, 256, 784, 214 } },
 	  text = Gold("Quests you haven't taken yet") .. "\n"
 		.. Gold("Click") .. " a " .. Icon("Interface\\GossipFrame\\AvailableQuestIcon")
-		.. " quest icon on the world map or the minimap, and its page opens, as in the picture.\n"
-		.. Grey("The framed icon on your minimap is one of them; the next step opens its page.") },
-	{ title = "A quest from the map",
-	  enter = function()
-		-- Only with a quest icon found on the minimap (else this step is skipped).
-		if mapQuest and _G.QuestKillXP_ShowQuest then pcall(_G.QuestKillXP_ShowQuest, mapQuest) end
-	  end,
-	  leave = function() if _G.QuestWowheadBox then _G.QuestWowheadBox:Hide() end end,
-	  target = function()
-		return Visible(_G.QuestWowheadBox) and { Visible(_G.QuestWowheadBox), Visible(_G.Minimap) }
-	  end,
-	  mark = function() return Visible(mapIcon) end,
-	  text = Gold("The page of a quest you haven't taken") .. "\n"
-		.. DOT .. "objectives, description, rewards\n"
-		.. DOT .. "a Wowhead link: " .. White("Ctrl+C") .. " to copy\n\n"
+		.. " quest icon on the world map or the minimap: its page opens, with objectives, rewards "
+		.. "and a Wowhead link (" .. White("Ctrl+C") .. " to copy).\n"
 		.. Grey("Items and money show once the quest is in your log.") },
 	{ title = "Quest tracker",
 	  target = function()
@@ -507,9 +485,21 @@ local function MakeTour()
 	scene.pet:SetPoint("BOTTOM", scene, "BOTTOM", 70, 0)
 	scene:Hide()
 	card.scene = scene
-	-- A picture (e.g. the world map with a quest icon clicked), for wide cards.
+	-- A picture (e.g. the world map with a quest icon clicked), for wide cards,
+	-- and an arrow drawn over it (a line and a head).
 	card.pic = card:CreateTexture(nil, "ARTWORK")
 	card.pic:Hide()
+	if card.CreateLine then
+		card.picLine = card:CreateLine(nil, "OVERLAY")
+		card.picLine:SetThickness(4)
+		card.picLine:SetColorTexture(1, 0.82, 0, 1)
+		card.picLine:Hide()
+	end
+	card.picHead = card:CreateTexture(nil, "OVERLAY")
+	card.picHead:SetSize(30, 30)
+	card.picHead:SetTexture("Interface\\Minimap\\MinimapArrow")
+	card.picHead:SetVertexColor(1, 0.82, 0)
+	card.picHead:Hide()
 	card.text = card:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	card.text:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 6, -10)
 	card.text:SetWidth(CARD_W - 28)
@@ -607,11 +597,14 @@ Show = function(i, dir)
 	card.next:SetText(i == #STEPS and "Done" or "Next")
 	-- Wide for a picture; the welcome scene or the picture on top, the text under it.
 	local width = s.wide and WIDE_W or CARD_W
+	if s.big then width = math.max(CARD_W, math.min(UIParent:GetWidth() - 80, 1080)) end
 	card:SetWidth(width)
 	card.text:SetWidth(width - 28)
 	local sceneH = 0
 	card.scene:Hide()
 	card.pic:Hide()
+	if card.picLine then card.picLine:Hide() end
+	card.picHead:Hide()
 	if s.scene then
 		ShowScene(card.scene)
 		sceneH = SCENE_H + 6
@@ -625,6 +618,29 @@ Show = function(i, dir)
 		card.pic:SetSize(picW, picH)
 		card.pic:Show()
 		sceneH = picH + 6
+		local a = s.picture.arrow
+		if a then
+			local f = picW / 1024
+			local x1, y1, x2, y2 = a[1] * f, a[2] * f, a[3] * f, a[4] * f
+			local dx, dy = x2 - x1, y2 - y1
+			local len = math.sqrt(dx * dx + dy * dy)
+			if len > 40 then
+				local ux, uy = dx / len, dy / len
+				-- A gap at the icon so it shows; the head stops short of the page.
+				local sx, sy = x1 + ux * 18, y1 + uy * 18
+				local ex, ey = x2 - ux * 14, y2 - uy * 14
+				if card.picLine then
+					card.picLine:SetStartPoint("TOPLEFT", card.pic, sx, -sy)
+					card.picLine:SetEndPoint("TOPLEFT", card.pic, ex, -ey)
+					card.picLine:Show()
+				end
+				card.picHead:ClearAllPoints()
+				card.picHead:SetPoint("CENTER", card.pic, "TOPLEFT", ex, -ey)
+				-- The arrow texture points up; turn it along the line (y grows down in the picture).
+				card.picHead:SetRotation(math.atan2(-dy, dx) - math.pi / 2)
+				card.picHead:Show()
+			end
+		end
 	end
 	card.text:ClearAllPoints()
 	card.text:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -24 - sceneH - 10)
