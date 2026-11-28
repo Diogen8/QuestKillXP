@@ -214,11 +214,12 @@ local function ZoneRowTip(self)
 	GameTooltip:Show()
 end
 
--- The table's columns, in x from the list's left edge (340 wide): zone | levels | quests | in log.
+-- The table's columns, in x from the list's left edge (ZT_W wide): zone | levels | quests | in log.
 -- Sizes and grid as the Experience window (user, 2026-11-28; drawn 1.5x before).
--- Rows 18 (15 left the cells cramped: user).
-local ZT_W, ZT_ROW, ZT_HEAD = 340, 18, 20
-local ZT_SPLIT = { 176, 252, 296 }      -- the column borders
+-- Columns wider than the text by a margin each side (user: text touched the
+-- vertical lines); rows as the Experience window.
+local ZT_W, ZT_ROW, ZT_HEAD = 384, 15, 18
+local ZT_SPLIT = { 184, 272, 328 }      -- the column borders
 local ZT_LVL_MID = (ZT_SPLIT[1] + ZT_SPLIT[2]) / 2
 local ZT_LINE = { 0.6, 0.45, 0.15, 0.45 }
 
@@ -446,7 +447,7 @@ local function ZoneRow(i)
 	ColumnLines(r)
 	r.check = CreateFrame("CheckButton", nil, r, "UICheckButtonTemplate")
 	r.check:SetSize(14, 14)
-	r.check:SetPoint("LEFT", 3, 0)
+	r.check:SetPoint("LEFT", 4, 0)
 	r.check:SetHitRectInsets(0, 0, 0, 0)
 	r.check:SetScript("OnClick", function(self) SetZoneShown(r.zone, self:GetChecked() and true or false) end)
 	r.check:SetScript("OnEnter", function(self)
@@ -556,7 +557,7 @@ local function FillZones()
 	local bar = scroll.ScrollBar or _G["QuestKillXPZonesScrollScrollBar"]
 	if bar then bar:SetShown(not fits) end
 	if fits then scroll:SetVerticalScroll(0) end
-	zoneWin:SetSize(fits and 360 or 385, 64 + math.max(ZT_ROW, math.min(y, MAX_LIST)) + 10)
+	zoneWin:SetSize(ZT_W + (fits and 20 or 45), 64 + math.max(ZT_ROW, math.min(y, MAX_LIST)) + 10)
 	scroll:SetPoint("BOTTOMRIGHT", fits and -10 or -30, 10)
 	-- The open quest list follows the redrawn rows (closed when its row is gone, e.g. other tab).
 	local p = zoneWin.quests
@@ -799,7 +800,7 @@ local function MakeZoneWin()
 	scroll:SetPoint("TOPLEFT", 10, -64)
 	scroll:SetPoint("BOTTOMRIGHT", -30, 10)
 	local content = CreateFrame("Frame", nil, scroll)
-	content:SetSize(340, 10)
+	content:SetSize(ZT_W, 10)
 	scroll:SetScrollChild(content)
 	zoneWin.scroll = scroll
 	zoneWin.content = content
