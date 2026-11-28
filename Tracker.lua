@@ -82,6 +82,7 @@ local function UpdateTrackerXP()
 	local divY, divL, divR      -- where the "Ready to turn in" divider goes (none: nil)
 	local colLeft, colItems     -- the XP column's left edge and its labels
 	local bandL, bandR          -- the whole block, column and tracker: tints and totals plate
+	local pendFootShown, titleX -- the in-progress sum shown in the column; where titles start
 	if tracker and tracker:IsVisible() and not DB.noTrackerXP then
 		-- Every quest of the log with XP: green when it can be handed in,
 		-- yellow while not done (the tracker only lists tracked ones).
@@ -144,6 +145,7 @@ local function UpdateTrackerXP()
 			end
 		end
 		local colRight = (textLeft or (tracker:GetLeft() or 0) * scale) - 28
+		titleX = textLeft
 		-- Wanted RIGHT of the quests (user), between the tracker and whatever
 		-- stands right of it. Only when there is room: the game's action bars
 		-- are never moved (that broke them once). Else left of the icons.
@@ -192,6 +194,13 @@ local function UpdateTrackerXP()
 				colW = math.max(colW, l:GetStringWidth() or 0)
 				items[#items + 1] = { l = l, top = t.top, bottom = t.top - (l:GetStringHeight() or 12), done = r.done }
 				if r.done then total = total + r.xp else pendingTotal = pendingTotal + r.xp end
+			end
+		end
+		-- The sums stand in the column too: as wide as the widest of them.
+		for _, v in ipairs({ pendingTotal, total }) do
+			if v > 0 and trackHolder.probe then
+				trackHolder.probe:SetText(Num(v) .. " XP")
+				colW = math.max(colW, trackHolder.probe:GetStringWidth() or 0)
 			end
 		end
 		colLeft = colRight - colW - 12
@@ -341,17 +350,12 @@ local function UpdateTrackerXP()
 				and bandL < bg:GetLeft() * scale - 2 then
 				nh = nh + 1
 				-- Drawn by us, not a copy of the game's picture (a stretched copy
-				-- left a gap at the column and had no edge): a dark band with a
-				-- gold border on all four sides, exactly from the column's left edge.
+				-- left a gap at the column and had no edge): a gold border on all
+				-- four sides, exactly from the column's left edge.
 				local c = bands.heads[nh]
 				if not c then
 					c = CreateFrame("Frame", nil, bands)
-					local fill = c:CreateTexture(nil, "BACKGROUND")
-					fill:SetAllPoints(c)
-					fill:SetColorTexture(0.08, 0.06, 0.03, 0.85)
-					local glow = c:CreateTexture(nil, "BORDER")
-					glow:SetAllPoints(c)
-					glow:SetColorTexture(0.45, 0.32, 0.08, 0.25)
+					-- No fill (user: the background is not painted), the border only.
 					for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
 						{ "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
 						local t2 = c:CreateTexture(nil, "ARTWORK")
@@ -386,6 +390,43 @@ local function UpdateTrackerXP()
 			end
 		end
 		bands:Show()
+		-- The quests in progress get a footer of their own (user): their sum in
+		-- the XP column under their numbers, just above the divider, a short
+		-- gold line over it. Only when the column is free there (the last quest
+		-- in progress has lines under its title); else the plate shows both.
+		local pf = trackHolder.pendFoot
+		if not pf then
+			pf = trackHolder:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+			pf:SetJustifyH("LEFT")
+			pf:SetTextColor(1, 0.82, 0)
+			pf.line = trackHolder:CreateTexture(nil, "ARTWORK")
+			pf.line:SetHeight(1)
+			pf.line:SetColorTexture(1, 0.82, 0, 0.6)
+			trackHolder.pendFoot = pf
+		end
+		pf:Hide()
+		pf.line:Hide()
+		local lastTodo
+		for _, it in ipairs(colItems) do if not it.done then lastTodo = it end end
+		if divY and lastTodo and pendingTotal > 0 then
+			pf:SetText(Num(pendingTotal) .. " XP")
+			local base = divY + 6
+			local lineY = base + (pf:GetStringHeight() or 10) + 3
+			if lastTodo.bottom >= lineY + 2 then
+				pf:ClearAllPoints()
+				pf:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", colLeft + 6, base)
+				pf.line:ClearAllPoints()
+				pf.line:SetPoint("LEFT", UIParent, "BOTTOMLEFT", colLeft + 4, lineY)
+				pf.line:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", colRight - 4, lineY)
+				pf:Show()
+				pf.line:Show()
+				pendFootShown = true
+			end
+		end
+	end
+	if n == 0 and trackHolder and trackHolder.pendFoot then
+		trackHolder.pendFoot:Hide()
+		trackHolder.pendFoot.line:Hide()
 	end
 	if (n == 0 or not bandL) and trackHolder and trackHolder.bands then
 		local b = trackHolder.bands
@@ -460,12 +501,43 @@ local function UpdateTrackerXP()
 		line:Show()
 		-- Two totals: ready to hand in (green), tracked and not done (yellow).
 		local lines = {}
-		if total > 0 then lines[#lines + 1] = "Ready: |cff66ff66" .. Num(total) .. " XP|r" end
-		if pendingTotal > 0 then lines[#lines + 1] = "In progress: |cffffd100" .. Num(pendingTotal) .. " XP|r" end
-		trackTotal:SetText(table.concat(lines, "     "))   -- one row (user)
-		trackTotal:ClearAllPoints()
+		-- One sum left for the plate (the in-progress one has its own footer, or
+		-- there is only one kind): in the XP column under the numbers (user),
+		-- its name where the titles start.
+		local single
+		if colLeft then
+			if pendFootShown or (total > 0 and pendingTotal == 0) then single = { total, "66ff66", "Ready to turn in" }
+			elseif pendingTotal > 0 and total == 0 then single = { pendingTotal, "ffd100", "In progress" } end
+		end
+		if not trackTotal.label then
+			trackTotal.label = TrackHolder():CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+			trackTotal.label:SetJustifyH("LEFT")
+		end
+		trackTotal.label:Hide()
+		if single then
+			trackTotal:SetFontObject("GameFontNormalSmall")
+			lines[1] = "|cff" .. single[2] .. Num(single[1]) .. " XP|r"
+			trackTotal:SetText(lines[1])
+			trackTotal:ClearAllPoints()
+			trackTotal:SetJustifyH("LEFT")
+			trackTotal:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", colLeft + 6, lowest - 9)
+			local lab = trackTotal.label
+			lab:SetText("|cff" .. single[2] .. single[3] .. "|r")
+			lab:ClearAllPoints()
+			lab:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT",
+				(titleX and titleX > colLeft) and titleX or colLeft + 80, lowest - 9)
+			lab:Show()
+		else
+			trackTotal:SetFontObject("GameFontNormal")
+			if total > 0 then lines[#lines + 1] = "Ready: |cff66ff66" .. Num(total) .. " XP|r" end
+			if pendingTotal > 0 then lines[#lines + 1] = "In progress: |cffffd100" .. Num(pendingTotal) .. " XP|r" end
+			trackTotal:SetText(table.concat(lines, "     "))   -- one row (user)
+			trackTotal:ClearAllPoints()
+		end
 		-- From the block's left edge (user: the empty left of the plate).
-		if bandL then
+		if single then
+			-- placed above
+		elseif bandL then
 			trackTotal:SetJustifyH("LEFT")
 			trackTotal:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", bandL + 8, lowest - 9)
 		else
@@ -488,6 +560,7 @@ local function UpdateTrackerXP()
 		trackTotal:Hide()
 		trackTotal.line:Hide()
 		trackTotal.plate:Hide()
+		if trackTotal.label then trackTotal.label:Hide() end
 	end
 end
 
