@@ -1876,10 +1876,15 @@ local function MakeOptions()
 		function(v) DB.noDropForecast = not v end)
 	local sortCb = Check(dropCb, "Tracker: not done first, lowest level on top, ready dimmed", function() return not DB.noTrackerSort end,
 		function(v) DB.noTrackerSort = not v; if v then RefreshSoon() end; UpdateTrackerXP() end)
+	-- Moves the tracker's ready quests one row down (out of combat only), for
+	-- the "In progress" sum row. Off: they stay where the game puts them.
+	local shiftCb = Check(sortCb, "Tracker: room for the \"In progress\" row (moves ready quests down)",
+		function() return not DB.noReadyShift end,
+		function(v) DB.noReadyShift = not v; UpdateTrackerXP() end)
 
 	local reset = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
 	reset:SetSize(120, 22)
-	reset:SetPoint("TOPLEFT", sortCb, "BOTTOMLEFT", 2, -10)
+	reset:SetPoint("TOPLEFT", shiftCb, "BOTTOMLEFT", 2, -10)
 	reset:SetText("Reset position")
 	reset:SetScript("OnClick", function()
 		DB.pos, DB.dmgPos = nil, nil

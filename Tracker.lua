@@ -73,6 +73,65 @@ local function CollectTexts(frame, out, depth)
 	end
 end
 
+-- Room for the "In progress" row (user chose it, option DB.noReadyShift): the
+-- tracker's ready quests one row down. Each ready quest's own frame (block)
+-- gets its anchors moved by SHIFT; a block anchored to another moved one goes
+-- along with it. Out of combat only (blocks may hold quest item buttons).
+-- When the game lays the tracker out again, its new places are taken as the
+-- originals and shifted anew; blocks no longer wanted are put back.
+local ShiftBlocks
+do
+local SHIFT = 18
+local shifted = {}   -- block -> { pts = its anchors as the game set them, y1 = first one's y as we set it }
+
+local function Points(b)
+	local pts = {}
+	local okN, num = pcall(b.GetNumPoints, b)
+	for i = 1, (okN and num or 0) do
+		local ok, p, rel, rp, x, y = pcall(b.GetPoint, b, i)
+		if ok and p then pts[#pts + 1] = { p, rel, rp, x or 0, y or 0 } end
+	end
+	return pts
+end
+
+local function Set(b, pts, dy)
+	b:ClearAllPoints()
+	for _, q in ipairs(pts) do b:SetPoint(q[1], q[2], q[3], q[4], q[5] + dy) end
+end
+
+local function Chained(pts, want)
+	for _, q in ipairs(pts) do if q[2] and want[q[2]] then return true end end
+	return false
+end
+
+function ShiftBlocks(want)
+	if InCombatLockdown and InCombatLockdown() then return false end
+	local moved = false
+	for b, s in pairs(shifted) do
+		local now = Points(b)
+		local still = now[1] and math.abs(now[1][5] - s.y1) < 0.5
+		if not want[b] or Chained(now, want) then
+			if still then pcall(Set, b, s.pts, 0); moved = true end
+			shifted[b] = nil
+		elseif not still then
+			shifted[b] = nil   -- laid out again by the game: shifted anew below
+		end
+	end
+	for b in pairs(want) do
+		if not shifted[b] then
+			local pts = Points(b)
+			if pts[1] and not Chained(pts, want) and pcall(Set, b, pts, -SHIFT) then
+				shifted[b] = { pts = pts, y1 = pts[1][5] - SHIFT }
+				moved = true
+			end
+		end
+	end
+	return moved
+end
+end -- do (ready quests down)
+
+local reShift   -- set while UpdateTrackerXP runs again after a shift
+
 local function UpdateTrackerXP()
 	local tracker = _G.ObjectiveTrackerFrame
 	local n = 0
@@ -84,6 +143,7 @@ local function UpdateTrackerXP()
 	local bandL, bandR          -- the whole block, column and tracker: tints and totals plate
 	local titleX                -- where the quest titles start
 	local gapTop, gapBot        -- the free space between the last quest in progress and the first ready one
+	local readyBlocks = {}      -- frames holding just one ready quest each (to move down)
 	if tracker and tracker:IsVisible() and not DB.noTrackerXP then
 		-- Every quest of the log with XP: green when it can be handed in,
 		-- yellow while not done (the tracker only lists tracked ones).
@@ -231,6 +291,7 @@ local function UpdateTrackerXP()
 						and (last == i or IsUnder(rows[i + 1].fs, p))
 					if whole then
 						dimNow[p] = true
+						readyBlocks[p] = true
 					else
 						for j = i, last do dimNow[rows[j].fs] = true end
 					end
@@ -549,6 +610,14 @@ local function UpdateTrackerXP()
 		trackTotal.line:Hide()
 		trackTotal.plate:Hide()
 		if trackTotal.label then trackTotal.label:Hide() end
+	end
+	-- Ready quests a row down for the "In progress" row; once moved, all is
+	-- measured again (our labels follow the moved lines).
+	local want = (stripShown and not DB.noReadyShift) and readyBlocks or {}
+	if ShiftBlocks(want) and not reShift then
+		reShift = true
+		pcall(UpdateTrackerXP)
+		reShift = false
 	end
 end
 
