@@ -215,15 +215,17 @@ local function ZoneRowTip(self)
 end
 
 -- The table's columns, in x from the list's left edge (340 wide): zone | levels | quests | in log.
-local ZT_W, ZT_ROW, ZT_HEAD = 340, 18, 18
+-- Sizes and grid as the Experience window (user, 2026-11-28; drawn 1.5x before).
+local ZT_W, ZT_ROW, ZT_HEAD = 340, 15, 18
 local ZT_SPLIT = { 176, 252, 296 }      -- the column borders
 local ZT_LVL_MID = (ZT_SPLIT[1] + ZT_SPLIT[2]) / 2
+local ZT_LINE = { 0.6, 0.45, 0.15, 0.45 }
 
--- Thin vertical lines on the column borders of a row (or the header).
-local function ColumnLines(f, alpha)
-	for _, x in ipairs(ZT_SPLIT) do
+-- Thin vertical lines on the column borders and both edges of a row (or the header).
+local function ColumnLines(f)
+	for _, x in ipairs({ 0, ZT_SPLIT[1], ZT_SPLIT[2], ZT_SPLIT[3], ZT_W - 1 }) do
 		local l = f:CreateTexture(nil, "BORDER")
-		l:SetColorTexture(1, 1, 1, alpha)
+		l:SetColorTexture(unpack(ZT_LINE))
 		l:SetWidth(1)
 		l:SetPoint("TOPLEFT", f, "TOPLEFT", x, 0)
 		l:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", x, 0)
@@ -436,13 +438,13 @@ local function ZoneRow(i)
 	r.stripe:SetColorTexture(1, 1, 1, 0.06)
 	r.stripe:SetShown(i % 2 == 0)
 	r.under = r:CreateTexture(nil, "BORDER")
-	r.under:SetColorTexture(1, 1, 1, 0.07)
+	r.under:SetColorTexture(unpack(ZT_LINE))
 	r.under:SetHeight(1)
 	r.under:SetPoint("BOTTOMLEFT")
 	r.under:SetPoint("BOTTOMRIGHT")
-	ColumnLines(r, 0.12)
+	ColumnLines(r)
 	r.check = CreateFrame("CheckButton", nil, r, "UICheckButtonTemplate")
-	r.check:SetSize(18, 18)
+	r.check:SetSize(14, 14)
 	r.check:SetPoint("LEFT", 1, 0)
 	r.check:SetHitRectInsets(0, 0, 0, 0)
 	r.check:SetScript("OnClick", function(self) SetZoneShown(r.zone, self:GetChecked() and true or false) end)
@@ -453,8 +455,8 @@ local function ZoneRow(i)
 	end)
 	r.check:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	r.name:SetPoint("LEFT", 22, 0)
-	r.name:SetWidth(ZT_SPLIT[1] - 26)
+	r.name:SetPoint("LEFT", 19, 0)
+	r.name:SetWidth(ZT_SPLIT[1] - 23)
 	r.name:SetJustifyH("LEFT")
 	r.name:SetWordWrap(false)
 	-- Levels "26 - 28": the dash on the column's middle, the numbers either side of it.
@@ -547,7 +549,7 @@ local function FillZones()
 		end
 	end
 	-- The window as tall as its list; a scroll bar only when it doesn't fit.
-	local MAX_LIST = 400            -- x1.5 scale: about 600 on screen
+	local MAX_LIST = 480            -- as the Experience window
 	local fits = y <= MAX_LIST
 	local scroll = zoneWin.scroll
 	local bar = scroll.ScrollBar or _G["QuestKillXPZonesScrollScrollBar"]
@@ -582,8 +584,8 @@ end
 local function MakeZoneWin()
 	zoneWin = CreateFrame("Frame", "QuestKillXPZones", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
 	zoneWin:SetSize(380, 420)
-	-- Everything 1.5x (rows, fonts, header): the user found the table too small to read.
-	zoneWin:SetScale(1.5)
+	-- Scale 1, as the Experience window (user, 2026-11-28; was 1.5x).
+	zoneWin:SetScale(1)
 	zoneWin:SetPoint("CENTER", 0, 20)
 	zoneWin:SetFrameStrata("DIALOG")
 	zoneWin:SetToplevel(true)
@@ -772,19 +774,24 @@ local function MakeZoneWin()
 	th:SetPoint("TOPLEFT", zoneWin, "TOPLEFT", 10, -44)
 	local thBg = th:CreateTexture(nil, "BACKGROUND")
 	thBg:SetAllPoints(th)
-	thBg:SetColorTexture(0.3, 0.22, 0.06, 0.9)
+	-- The band and the lines as the Experience window's section heads.
+	thBg:SetColorTexture(0.45, 0.32, 0.08, 0.6)
 	local thLine = th:CreateTexture(nil, "BORDER")
-	thLine:SetColorTexture(0.85, 0.65, 0.2, 0.7)
+	thLine:SetColorTexture(unpack(ZT_LINE))
 	thLine:SetHeight(1)
 	thLine:SetPoint("BOTTOMLEFT")
 	thLine:SetPoint("BOTTOMRIGHT")
-	ColumnLines(th, 0.25)
-	local hZone = th:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	hZone:SetPoint("LEFT", 22, 0)
+	ColumnLines(th)
+	local hZone = th:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	hZone:SetPoint("LEFT", 19, 0)   -- over the zone names (right of the checkboxes)
 	hZone:SetText("Zone")
-	Cell(th, "GameFontNormalSmall", ZT_SPLIT[1], ZT_SPLIT[2]):SetText("Levels")
-	Cell(th, "GameFontNormalSmall", ZT_SPLIT[2], ZT_SPLIT[3]):SetText("Quests")
-	Cell(th, "GameFontNormalSmall", ZT_SPLIT[3], ZT_W):SetText("In log")
+	for _, c in ipairs({
+		{ ZT_SPLIT[1], ZT_SPLIT[2], "Levels" }, { ZT_SPLIT[2], ZT_SPLIT[3], "Quests" }, { ZT_SPLIT[3], ZT_W, "In log" },
+	}) do
+		local h = Cell(th, "GameFontHighlightSmall", c[1], c[2])
+		h:SetText(c[3])
+		h:SetTextColor(0.9, 0.8, 0.5)
+	end
 	zoneWin.headZone = hZone
 
 	local scroll = CreateFrame("ScrollFrame", "QuestKillXPZonesScroll", zoneWin, "UIPanelScrollFrameTemplate")

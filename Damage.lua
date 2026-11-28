@@ -163,7 +163,10 @@ end
 -- them with icons, a bar each. "Last fight" / "All time" are tabs in the
 -- header (click to switch), so one amount and one share per line, in two
 -- fixed right-hand columns.
-local WIN_W, ROW_H, HEAD_H = 250, 16, 22
+-- Sizes as the Experience window (user, 2026-11-28: same fonts and borders;
+-- it was drawn 1.5x before).
+local WIN_W, ROW_H, HEAD_H = 280, 15, 24
+local LINE = { 0.6, 0.45, 0.15, 0.45 }   -- grid lines, as the Experience window's
 
 local function ClassColor()
 	local _, class = UnitClass("player")
@@ -197,6 +200,23 @@ local function DmgRow(i)
 	r.amount:SetWidth(56)
 	r.amount:SetPoint("RIGHT", r.pct, "LEFT", -2, 0)
 	r.name:SetPoint("RIGHT", r.amount, "LEFT", -4, 0)
+	-- Grid: left and right edges, a line before the amount and before the %,
+	-- one under the row.
+	local function Line()
+		local t = r:CreateTexture(nil, "OVERLAY", nil, -1)
+		t:SetColorTexture(unpack(LINE))
+		return t
+	end
+	for _, at in ipairs({ { "LEFT", 0 }, { "RIGHT", -1 }, { "RIGHT", -37 }, { "RIGHT", -95 } }) do
+		local t = Line()
+		t:SetWidth(1)
+		t:SetPoint("TOP", r, "TOP" .. at[1], at[2], 0)
+		t:SetPoint("BOTTOM", r, "BOTTOM" .. at[1], at[2], 0)
+	end
+	local under = Line()
+	under:SetHeight(1)
+	under:SetPoint("BOTTOMLEFT")
+	under:SetPoint("BOTTOMRIGHT")
 	dmgRows[i] = r
 	return r
 end
@@ -331,7 +351,8 @@ UpdateDamage = function()
 		r:SetValue(row.value)
 		if row.group then
 			r:SetStatusBarColor(row.r, row.g, row.b, 0.85)
-			r.name:SetFontObject("GameFontHighlight")
+			r.name:SetFontObject("GameFontNormal")
+			r.name:SetTextColor(1, 1, 1)
 			r.icon:Hide()
 			r.name:SetPoint("LEFT", r, "LEFT", 4, 0)
 		else
@@ -345,7 +366,8 @@ UpdateDamage = function()
 		r.amount:SetText(Num(row.value))
 		r.pct:SetText(row.of > 0 and (math.floor(row.value / row.of * 100 + 0.5) .. "%") or "")
 		r:Show()
-		y = y - ROW_H - (rows[i + 1] and rows[i + 1].group and 4 or 1)
+		-- Rows touch (the grid joins up); a gap before the pet's group.
+		y = y - ROW_H - (rows[i + 1] and rows[i + 1].group and 6 or 0)
 	end
 	for i = #rows + 1, #dmgRows do dmgRows[i]:Hide() end
 	dmgWin:SetSize(WIN_W, -y + 4)
@@ -353,7 +375,8 @@ UpdateDamage = function()
 end
 
 -- The damage window, like "Quests for you", is drawn 1.5x (the user found it too small).
-local DMG_SCALE = 1.5
+local DMG_SCALE = 1.5   -- the old scale: a saved place in its units is converted once
+local DMG_DRAW = 1      -- drawn at 1 since 2026-11-28 (as the Experience window)
 
 local function SaveDmgPoint()
 	local point, _, rel, x, y = dmgWin:GetPoint(1)
@@ -371,6 +394,13 @@ local function PlaceDamage()
 		p = DB.dmgPos
 	end
 	DB.dmgPosScaled = true
+	-- Back to scale 1 (2026-11-28): offsets saved at 1.5 are multiplied once,
+	-- so the window's corner stays where it was on screen.
+	if type(p) == "table" and p[1] and not DB.dmgPosScale1 then
+		DB.dmgPos = { p[1], p[2], (p[3] or 0) * DMG_SCALE, (p[4] or 0) * DMG_SCALE }
+		p = DB.dmgPos
+	end
+	DB.dmgPosScale1 = true
 	if type(p) == "table" and p[1] then
 		dmgWin:SetPoint(p[1], UIParent, p[2] or p[1], p[3] or 0, p[4] or 0)
 	else
@@ -393,7 +423,7 @@ end
 
 local function MakeDamage()
 	dmgWin = CreateFrame("Frame", "QuestKillXPDamage", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-	dmgWin:SetScale(DMG_SCALE)
+	dmgWin:SetScale(DMG_DRAW)
 	dmgWin:SetFrameStrata("LOW")
 	dmgWin:SetClampedToScreen(true)
 	if dmgWin.SetBackdrop then
