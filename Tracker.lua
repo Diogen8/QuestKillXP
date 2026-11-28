@@ -142,6 +142,39 @@ local function UpdateTrackerXP()
 			end
 		end
 		local colRight = (textLeft or (tracker:GetLeft() or 0) * scale) - 28
+		-- Wanted RIGHT of the quests (user), between the tracker and whatever
+		-- stands right of it. Only when there is room: the game's action bars
+		-- are never moved (that broke them once). Else left of the icons.
+		do
+			-- The widest label, measured on one hidden font string.
+			local probe = trackHolder.probe
+			if not probe then
+				probe = trackHolder:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+				probe:Hide()
+				trackHolder.probe = probe
+			end
+			local widest = 0
+			for _, t in ipairs(rows) do
+				if t.quest then
+					probe:SetText(Num(t.quest.xp) .. " XP")
+					widest = math.max(widest, probe:GetStringWidth() or 0)
+				end
+			end
+			local trackRight = (tracker:GetRight() or 0) * scale
+			local limit = UIParent:GetWidth()
+			for _, prefix in ipairs({ "MultiBarRightButton", "MultiBarLeftButton", "MultiBar5Button",
+				"MultiBar6Button", "MultiBar7Button" }) do
+				for i = 1, 12 do
+					local b = _G[prefix .. i]
+					if b and b:IsVisible() and b:GetLeft() then
+						local k = b:GetEffectiveScale() / UIParent:GetEffectiveScale()
+						local bl = b:GetLeft() * k
+						if bl >= trackRight - 2 then limit = math.min(limit, bl) end
+					end
+				end
+			end
+			if limit - trackRight >= widest + 20 then colRight = trackRight + widest + 16 end
+		end
 		local colTop, colBottom, colW = nil, nil, 0
 		for _, t in ipairs(rows) do
 			local r = t.quest

@@ -205,7 +205,7 @@ local STEPS = {
 		return Visible(_G.ObjectiveTrackerFrame) and { Visible(_G.ObjectiveTrackerFrame), Visible(_G.QuestKillXPTrackerColumn) }
 	  end,
 	  text = Gold("Your quest tracker, sorted") .. "\n"
-		.. DOT .. "XP of every quest, in its own column on the left\n"
+		.. DOT .. "XP of every quest, in a column of its own\n"
 		.. DOT .. "totals at the bottom: " .. Sq(0.4, 1, 0.4) .. " Ready   " .. Sq(1, 0.82, 0) .. " In progress\n\n"
 		.. Gold("Order") .. "\n"
 		.. "  1.  unfinished quests, lowest level first\n"
