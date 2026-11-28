@@ -1,7 +1,8 @@
 -- Quest Wowhead: Ctrl-click a Questie icon (world map or minimap) and a
 -- quest page opens, laid out like the game's quest log on parchment: title,
 -- objectives (Questie's database), "Description" (the quest giver's words,
--- English, from Spoken's SpokenQuestsText) and, at the bottom, the Wowhead
+-- English, our copy in Data/QuestDescriptions.lua, made from Spoken's
+-- SpokenQuestsText by tools/build_desc.py) and, at the bottom, the Wowhead
 -- link already selected: Ctrl+C, then paste it in the browser.
 -- The game does not let addons open a browser or fetch web pages.
 -- Questie's own Ctrl-click only adds a TomTom waypoint (TomTom not installed).
@@ -130,6 +131,9 @@ end
 local function Description(id)
 	local ua = UA(id, "d")
 	if ua then return ua end
+	-- Our own copy (Data/QuestDescriptions.lua): no other addon needed.
+	local own = type(ns.questDesc) == "table" and ns.questDesc[id]
+	if type(own) == "string" and own ~= "" then return Fill(own) end
 	local texts = type(_G.SpokenQuestsText) == "table" and _G.SpokenQuestsText[id]
 	local accept = type(texts) == "table" and texts.accept
 	if type(accept) == "string" and accept ~= "" then return Fill(accept) end

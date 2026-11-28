@@ -15,5 +15,6 @@ Way.lua
 Tracker.lua
 ZoneQuests.lua
 QuestsUA.lua
+Data\QuestDescriptions.lua
 QuestWowhead.lua
 Intro.lua
