@@ -625,11 +625,38 @@ local function UpdateTrackerXP()
 		plate:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", tr,
 			lowest - 9 - (trackTotal:GetStringHeight() or 24) - 5)
 		plate:SetShown(#lines > 0)
+		-- An outer frame round the whole block (user), in the gold of the XP
+		-- column's edges: from the top of the list to the bottom of the plate,
+		-- from the column's left edge to the block's right one.
+		local edges = trackTotal.edges
+		if not edges then
+			edges = {}
+			for i = 1, 4 do
+				local e = TrackHolder():CreateTexture(nil, "BORDER")
+				e:SetColorTexture(0.6, 0.45, 0.15, 0.6)
+				edges[i] = e
+			end
+			trackTotal.edges = edges
+		end
+		local fTop = (colItems and colItems[1]) and (colItems[1].top + 4) or (lowest - 5)
+		local fBot = (#lines > 0) and (lowest - 9 - (trackTotal:GetStringHeight() or 24) - 5) or (lowest - 5)
+		local sides = {
+			{ tl, fTop, tr, fTop - 1 }, { tl, fBot + 1, tr, fBot },   -- top, bottom
+			{ tl, fTop, tl + 1, fBot }, { tr - 1, fTop, tr, fBot },   -- left, right
+		}
+		for i, s in ipairs(sides) do
+			local e = edges[i]
+			e:ClearAllPoints()
+			e:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", s[1], s[2])
+			e:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", s[3], s[4])
+			e:Show()
+		end
 	else
 		trackTotal:Hide()
 		trackTotal.line:Hide()
 		trackTotal.plate:Hide()
 		if trackTotal.label then trackTotal.label:Hide() end
+		for _, e in ipairs(trackTotal.edges or {}) do e:Hide() end
 	end
 	-- Ready quests a row down for the "In progress" row; once moved, all is
 	-- measured again (our labels follow the moved lines).
