@@ -281,7 +281,7 @@ local function UpdateTrackerXP()
 				if lowest and (k == 2 or #parts[2] == 0) then bottom = lowest - 4 end
 				local green = true
 				for _, it in ipairs(list) do if not it.done then green = false end end
-				if green then col.tint:SetColorTexture(0.3, 1, 0.3, 0.2) else col.tint:SetColorTexture(1, 0.82, 0.1, 0.2) end
+				if green then col.tint:SetColorTexture(0.3, 1, 0.3, 0.1) else col.tint:SetColorTexture(1, 0.82, 0.1, 0.1) end
 				col:ClearAllPoints()
 				col:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", colLeft, top)
 				col:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", colRight, bottom)
@@ -290,7 +290,7 @@ local function UpdateTrackerXP()
 				col:Hide()
 			end
 		end
-		-- Tints behind the list in the bar's colours (user), 0.2 alpha: yellow
+		-- Tints behind the list in the bar's colours (user), 0.1 alpha: yellow
 		-- behind the quests in progress, green behind the ready ones; across the
 		-- column and the tracker. Our own frame just under the tracker's level
 		-- (the tracker itself is not touched), so its text stays on top.
@@ -300,9 +300,9 @@ local function UpdateTrackerXP()
 		if not bands then
 			bands = CreateFrame("Frame", nil, UIParent)
 			bands.todo = bands:CreateTexture(nil, "BACKGROUND")
-			bands.todo:SetColorTexture(1, 0.82, 0.1, 0.2)
+			bands.todo:SetColorTexture(1, 0.82, 0.1, 0.1)
 			bands.ready = bands:CreateTexture(nil, "BACKGROUND")
-			bands.ready:SetColorTexture(0.3, 1, 0.3, 0.2)
+			bands.ready:SetColorTexture(0.3, 1, 0.3, 0.1)
 			trackHolder.bands = bands
 		end
 		bands:SetFrameStrata(tracker:GetFrameStrata())
