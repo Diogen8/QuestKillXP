@@ -80,6 +80,7 @@ local function UpdateTrackerXP()
 	local pendingTotal = 0
 	local dimNow = {}
 	local divY, divL, divR      -- where the "Ready to turn in" divider goes (none: nil)
+	local colLeft, colItems     -- the XP column's left edge and its labels
 	if tracker and tracker:IsVisible() and not DB.noTrackerXP then
 		-- Every quest of the log with XP: green when it can be handed in,
 		-- yellow while not done (the tracker only lists tracked ones).
@@ -175,48 +176,29 @@ local function UpdateTrackerXP()
 			end
 			if limit - trackRight >= widest + 20 then colRight = trackRight + widest + 16 end
 		end
-		local colTop, colBottom, colW = nil, nil, 0
+		-- The labels, left-aligned in the column (user: numbers lined up on the left).
+		local items, colW = {}, 0
 		for _, t in ipairs(rows) do
 			local r = t.quest
 			if r then
 				n = n + 1
 				local l = TrackLabel(n)
 				l:SetText(Num(r.xp) .. " XP")
+				l:SetJustifyH("LEFT")
 				if r.done then l:SetTextColor(0.4, 1, 0.4) else l:SetTextColor(1, 0.82, 0) end
 				l:SetAlpha((r.done and not DB.noTrackerSort) and 0.5 or 1)
-				l:ClearAllPoints()
-				l:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", colRight - 6, t.top)
 				l:Show()
 				colW = math.max(colW, l:GetStringWidth() or 0)
-				colTop = colTop or t.top
-				colBottom = t.top - (l:GetStringHeight() or 12)
+				items[#items + 1] = { l = l, top = t.top, bottom = t.top - (l:GetStringHeight() or 12), done = r.done }
 				if r.done then total = total + r.xp else pendingTotal = pendingTotal + r.xp end
 			end
 		end
-		-- The column's backing: dark, with gold edges, like the addon's tables.
-		-- A frame (named: the intro lights it with the tracker).
-		local col = trackHolder.col
-		if not col then
-			col = CreateFrame("Frame", "QuestKillXPTrackerColumn", trackHolder)
-			col:SetFrameLevel(math.max(0, trackHolder:GetFrameLevel() - 1))
-			local bg = col:CreateTexture(nil, "BACKGROUND")
-			bg:SetAllPoints(col)
-			bg:SetColorTexture(0.08, 0.06, 0.03, 0.7)
-			for _, side in ipairs({ "LEFT", "RIGHT" }) do
-				local e = col:CreateTexture(nil, "BORDER")
-				e:SetColorTexture(0.6, 0.45, 0.15, 0.6)
-				e:SetWidth(1)
-				e:SetPoint("TOP" .. side)
-				e:SetPoint("BOTTOM" .. side)
-			end
-			trackHolder.col = col
+		colLeft = colRight - colW - 12
+		for _, it in ipairs(items) do
+			it.l:ClearAllPoints()
+			it.l:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", colLeft + 6, it.top)
 		end
-		if colTop then
-			col:ClearAllPoints()
-			col:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", colRight - colW - 12, colTop + 4)
-			col:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", colRight, colBottom - 4)
-		end
-		col:SetShown(colTop ~= nil)
+		colItems = items
 		-- Ready quests at half alpha: the quest's own block (title, lines, icon)
 		-- when its title sits in a frame holding only this quest; else just its
 		-- text lines (title down to the next quest's title).
@@ -254,11 +236,49 @@ local function UpdateTrackerXP()
 					local bottom = above and above.fs:GetBottom()
 					if bottom then
 						divY = (bottom * scale + rows[i].top) / 2
-						divL = (tracker:GetLeft() or 0) * scale + 30
+						-- From the XP column's left edge when it is on the left, across the list.
+						divL = math.min((tracker:GetLeft() or 0) * scale + 30, colLeft)
 						divR = right + 20
 					end
 					break
 				end
+			end
+		end
+		-- The column's backing (dark, gold edges, like the addon's tables), in two
+		-- parts with a gap at the divider: the quests to do, then the ready ones.
+		local parts = { {}, {} }
+		for _, it in ipairs(colItems) do
+			local p = (divY and it.done) and parts[2] or parts[1]
+			p[#p + 1] = it
+		end
+		for k, list in ipairs(parts) do
+			local col = trackHolder["col" .. k]
+			if not col then
+				col = CreateFrame("Frame", k == 1 and "QuestKillXPTrackerColumn" or "QuestKillXPTrackerColumn2", trackHolder)
+				col:SetFrameLevel(math.max(0, trackHolder:GetFrameLevel() - 1))
+				local bg = col:CreateTexture(nil, "BACKGROUND")
+				bg:SetAllPoints(col)
+				bg:SetColorTexture(0.08, 0.06, 0.03, 0.7)
+				for _, side in ipairs({ "LEFT", "RIGHT" }) do
+					local e = col:CreateTexture(nil, "BORDER")
+					e:SetColorTexture(0.6, 0.45, 0.15, 0.6)
+					e:SetWidth(1)
+					e:SetPoint("TOP" .. side)
+					e:SetPoint("BOTTOM" .. side)
+				end
+				trackHolder["col" .. k] = col
+			end
+			if #list > 0 then
+				local top, bottom = list[1].top + 4, list[#list].bottom - 4
+				-- Each part reaches the divider line, a small gap either side of it.
+				if divY and k == 1 then bottom = divY + 4 end
+				if divY and k == 2 then top = divY - 4 end
+				col:ClearAllPoints()
+				col:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", colLeft, top)
+				col:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", colRight, bottom)
+				col:Show()
+			else
+				col:Hide()
 			end
 		end
 	end
@@ -303,7 +323,9 @@ local function UpdateTrackerXP()
 	end
 	for i = n + 1, #trackLabels do trackLabels[i]:Hide() end
 	-- No labels (tracker hidden, option off): no column either.
-	if n == 0 and trackHolder and trackHolder.col then trackHolder.col:Hide() end
+	if n == 0 and trackHolder then
+		for k = 1, 2 do if trackHolder["col" .. k] then trackHolder["col" .. k]:Hide() end end
+	end
 	if not trackTotal then
 		trackTotal = TrackHolder():CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		trackTotal:SetJustifyH("RIGHT")

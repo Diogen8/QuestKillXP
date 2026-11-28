@@ -202,7 +202,8 @@ local STEPS = {
 		.. "      even for a quest you haven't taken" },
 	{ title = "Quest tracker",
 	  target = function()
-		return Visible(_G.ObjectiveTrackerFrame) and { Visible(_G.ObjectiveTrackerFrame), Visible(_G.QuestKillXPTrackerColumn) }
+		return Visible(_G.ObjectiveTrackerFrame) and { Visible(_G.ObjectiveTrackerFrame),
+			Visible(_G.QuestKillXPTrackerColumn), Visible(_G.QuestKillXPTrackerColumn2) }
 	  end,
 	  text = Gold("Your quest tracker, sorted") .. "\n"
 		.. DOT .. "XP of every quest, in a column of its own\n"
