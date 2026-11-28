@@ -1,0 +1,305 @@
+-- Quest Kill XP: on the game's quest tracker, the XP of each quest, ready
+-- quests dimmed, and the order (not done first, lowest level on top).
+-- Moved out of QuestKillXP.lua (200-locals limit of its main chunk).
+local _, ns = ...
+local Plain, Num, Try = ns.Plain, ns.Num, ns.Try
+local QuestRewardXP, log = ns.QuestRewardXP, ns.log
+-- The saved table (QuestKillXPDB), read through: it is set on login.
+local DB = setmetatable({}, {
+	__index = function(_, k) return ns.db and ns.db[k] end,
+	__newindex = function(_, k, v) if ns.db then ns.db[k] = v end end,
+})
+
+-- ------------------------------------------------------------ tracker XP
+-- On the game's quest tracker: the XP each quest that is ready to hand in
+-- gives, right of its title line, and their total under the list. The
+-- tracker's inner frames are not known here: its title lines are found by
+-- their text (the quest's title), and our labels sit over it on UIParent.
+local trackLabels, trackTotal, trackHolder = {}, nil, nil
+
+-- Tracker parts of ready quests drawn at half alpha (restored when no longer).
+local trackDimmed = {}
+
+local function IsUnder(obj, frame)
+	local p = obj and obj.GetParent and obj:GetParent()
+	for _ = 1, 5 do
+		if not p then return false end
+		if p == frame then return true end
+		p = p.GetParent and p:GetParent()
+	end
+	return false
+end
+
+-- Our labels' frame: on the tracker's strata, above its frames.
+local function TrackHolder(tracker)
+	if not trackHolder then
+		trackHolder = CreateFrame("Frame", nil, UIParent)
+		trackHolder:SetAllPoints(UIParent)
+	end
+	if tracker then
+		trackHolder:SetFrameStrata(tracker:GetFrameStrata())
+		trackHolder:SetFrameLevel(math.min(10000, tracker:GetFrameLevel() + 50))
+	end
+	return trackHolder
+end
+
+local function TrackLabel(i)
+	local l = trackLabels[i]
+	if l then return l end
+	l = TrackHolder():CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	l:SetTextColor(0.75, 0.55, 1)
+	l:SetJustifyH("RIGHT")
+	trackLabels[i] = l
+	return l
+end
+
+-- Every shown FontString under a frame, with its text.
+local function CollectTexts(frame, out, depth)
+	if depth > 12 then return end
+	local okR, regions = pcall(function() return { frame:GetRegions() } end)
+	for _, r in ipairs(okR and regions or {}) do
+		local okT, kind = pcall(r.GetObjectType, r)
+		if okT and kind == "FontString" and r:IsVisible() then
+			local okX, text = pcall(r.GetText, r)
+			text = okX and Plain(text)
+			if type(text) == "string" and text ~= "" then out[#out + 1] = { fs = r, text = text } end
+		end
+	end
+	local okC, children = pcall(function() return { frame:GetChildren() } end)
+	for _, c in ipairs(okC and children or {}) do
+		local okV, shown = pcall(c.IsVisible, c)
+		if okV and shown then CollectTexts(c, out, depth + 1) end
+	end
+end
+
+local function UpdateTrackerXP()
+	local tracker = _G.ObjectiveTrackerFrame
+	local n = 0
+	local total, lowest, right = 0, nil, nil
+	local pendingTotal = 0
+	local dimNow = {}
+	if tracker and tracker:IsVisible() and not DB.noTrackerXP then
+		-- Every quest of the log with XP: green when it can be handed in,
+		-- yellow while not done (the tracker only lists tracked ones).
+		local ready = {}
+		for q, info in pairs(log) do
+			if type(info.title) == "string" then
+				local xp = QuestRewardXP(q)
+				-- Only quests on the tracker (watched) can be lines of it.
+				local watched = true
+				if C_QuestLog and C_QuestLog.GetQuestWatchType then
+					local ok, v = pcall(C_QuestLog.GetQuestWatchType, q)
+					if ok then watched = Plain(v) ~= nil end
+				end
+				if xp and watched then ready[#ready + 1] = { title = info.title, xp = xp, done = info.complete } end
+			end
+		end
+		TrackHolder(tracker)
+		local texts = {}
+		CollectTexts(tracker, texts, 0)
+		local scale = tracker:GetEffectiveScale() / UIParent:GetEffectiveScale()
+		right = (tracker:GetRight() or 0) * scale - 34
+		-- Lines top to bottom; which are quest titles (with their XP).
+		local rows = {}
+		for _, t in ipairs(texts) do
+			local top, bottom = t.fs:GetTop(), t.fs:GetBottom()
+			if top and bottom then
+				if not lowest or bottom * scale < lowest then lowest = bottom * scale end
+				rows[#rows + 1] = t
+				t.top = top * scale
+				-- Where its text ends: wrapped text fills the whole width.
+				local w = math.min(t.fs:GetStringWidth() or 0, t.fs:GetWidth() or 0)
+				t.textRight = ((t.fs:GetLeft() or 0) + w) * scale
+				-- A title line: the whole line is the title, give or take a
+				-- "[31] " level in front and a " (Elite)" after. A title only
+				-- inside a line no longer counts ("Bring Roon's Kodo Horn to ...
+				-- in Stranglethorn" got a second 1,000 XP, the total doubled).
+				if not t.text:find("^%s*%-") then
+					local bare = t.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+						:gsub("^%s*%[[^%]]*%]%s*", ""):gsub("%s+$", "")
+					local short = bare:gsub("%s*%([^%)]*%)$", "")
+					for _, r in ipairs(ready) do
+						if not r.used and (bare == r.title or short == r.title) then
+							r.used = true
+							t.quest = r
+							break
+						end
+					end
+				end
+			end
+		end
+		table.sort(rows, function(a, b) return a.top > b.top end)
+		for i, t in ipairs(rows) do
+			local r = t.quest
+			if r then
+				n = n + 1
+				local l = TrackLabel(n)
+				l:SetText(Num(r.xp) .. " XP")
+				if r.done then l:SetTextColor(0.4, 1, 0.4) else l:SetTextColor(1, 0.82, 0) end
+				l:SetAlpha((r.done and not DB.noTrackerSort) and 0.5 or 1)
+				-- A long title runs under the XP: put it on the first line
+				-- below (this quest's objectives) whose text ends before it.
+				local labelLeft = right - (l:GetStringWidth() or 0) - 6
+				local at = t
+				local j = i
+				while at.textRight > labelLeft do
+					j = j + 1
+					local nextRow = rows[j]
+					if not nextRow or nextRow.quest or j > i + 4 then at = t break end
+					at = nextRow
+				end
+				l:ClearAllPoints()
+				l:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right, at.top)
+				l:Show()
+				if r.done then total = total + r.xp else pendingTotal = pendingTotal + r.xp end
+			end
+		end
+		-- Ready quests at half alpha: the quest's own block (title, lines, icon)
+		-- when its title sits in a frame holding only this quest; else just its
+		-- text lines (title down to the next quest's title).
+		if not DB.noTrackerSort then
+			local titles, perParent = {}, {}
+			for i, t in ipairs(rows) do
+				if t.quest then
+					titles[#titles + 1] = i
+					local p = t.fs:GetParent()
+					if p then perParent[p] = (perParent[p] or 0) + 1 end
+				end
+			end
+			for k, i in ipairs(titles) do
+				local t = rows[i]
+				if t.quest.done then
+					local last = math.min((titles[k + 1] or (#rows + 1)) - 1, i + 6)
+					local p = t.fs:GetParent()
+					local whole = p and p ~= tracker and perParent[p] == 1
+						and (last == i or IsUnder(rows[i + 1].fs, p))
+					if whole then
+						dimNow[p] = true
+					else
+						for j = i, last do dimNow[rows[j].fs] = true end
+					end
+				end
+			end
+		end
+	end
+	-- Not in combat (the tracker may hold secure item buttons): keep as is.
+	if not (InCombatLockdown and InCombatLockdown()) then
+		for obj in pairs(trackDimmed) do
+			if not dimNow[obj] then pcall(obj.SetAlpha, obj, 1) end
+		end
+		for obj in pairs(dimNow) do pcall(obj.SetAlpha, obj, 0.5) end
+		trackDimmed = dimNow
+	end
+	for i = n + 1, #trackLabels do trackLabels[i]:Hide() end
+	if not trackTotal then
+		trackTotal = TrackHolder():CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		trackTotal:SetJustifyH("RIGHT")
+		-- The line that sets the total apart from the list.
+		trackTotal.line = TrackHolder():CreateTexture(nil, "ARTWORK")
+		trackTotal.line:SetHeight(1)
+		trackTotal.line:SetColorTexture(1, 0.82, 0, 0.5)
+		-- A dark plate under the totals, like the tracker's header band,
+		-- so the numbers read over a bright world.
+		trackTotal.plate = TrackHolder():CreateTexture(nil, "BACKGROUND")
+		trackTotal.plate:SetColorTexture(0.08, 0.06, 0.03, 0.85)
+	end
+	if n > 0 and lowest then
+		local left = (tracker:GetLeft() or 0) * (tracker:GetEffectiveScale() / UIParent:GetEffectiveScale()) + 30
+		local line = trackTotal.line
+		line:ClearAllPoints()
+		line:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, lowest - 4)
+		line:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right + 20, lowest - 4)
+		line:Show()
+		-- Two totals: ready to hand in (green), tracked and not done (yellow).
+		local lines = {}
+		if total > 0 then lines[#lines + 1] = "Ready: |cff66ff66" .. Num(total) .. " XP|r" end
+		if pendingTotal > 0 then lines[#lines + 1] = "In progress: |cffffd100" .. Num(pendingTotal) .. " XP|r" end
+		trackTotal:SetText(table.concat(lines, "\n"))
+		trackTotal:ClearAllPoints()
+		trackTotal:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right, lowest - 9)
+		trackTotal:Show()
+		local plate = trackTotal.plate
+		plate:ClearAllPoints()
+		-- As wide as the tracker's header bands: its own left and right edges.
+		local k = tracker:GetEffectiveScale() / UIParent:GetEffectiveScale()
+		local tl, tr = (tracker:GetLeft() or 0) * k, (tracker:GetRight() or 0) * k
+		if tr <= tl then tl, tr = left - 30, right + 20 end
+		plate:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", tl, lowest - 5)
+		plate:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", tr,
+			lowest - 9 - (trackTotal:GetStringHeight() or 24) - 5)
+		plate:SetShown(#lines > 0)
+	else
+		trackTotal:Hide()
+		trackTotal.line:Hide()
+		trackTotal.plate:Hide()
+	end
+end
+
+-- ------------------------------------------------------------ tracker order
+-- The game's tracker lists the watched quests in the order they were
+-- watched. Ours: quests not done first, lowest level (greenest) on top;
+-- quests ready to hand in below, in the same order. A quest moves by being
+-- watched again (removed, then added back at the end, with its watch type).
+-- Never in combat. The game's watch list (GetQuestIDForQuestWatchIndex) is
+-- NOT in tracker order (a first version re-watched only from the first
+-- "misplaced" quest by that list and then stopped: new quests landed on top),
+-- so all watches are set again whenever the wanted order differs from the
+-- one we set last. In a do-block (the 200-locals limit of the main chunk).
+local SortTracker
+do
+local sortApplied = ""
+
+local function Watches()
+	local QL, out = C_QuestLog, {}
+	for i = 1, (tonumber(Plain(Try(QL.GetNumQuestWatches))) or 0) do
+		local id = tonumber(Plain(Try(QL.GetQuestIDForQuestWatchIndex, i)))
+		if id and id > 0 then out[#out + 1] = id end
+	end
+	return out
+end
+
+function SortTracker()
+	local QL = C_QuestLog
+	if DB.noTrackerSort then sortApplied = "" return end
+	if not (QL and QL.GetNumQuestWatches and QL.GetQuestIDForQuestWatchIndex
+		and QL.AddQuestWatch and QL.RemoveQuestWatch) then return end
+	if InCombatLockdown and InCombatLockdown() then return end
+	local cur = Watches()
+	if #cur < 2 then return end
+	local items = {}
+	for pos, id in ipairs(cur) do
+		local info = log[id]
+		items[pos] = { id = id, pos = pos, done = (info and info.complete) and true or false,
+			lvl = tonumber(info and info.level) or 0 }
+	end
+	table.sort(items, function(a, b)
+		if a.done ~= b.done then return not a.done end
+		if a.lvl ~= b.lvl then return a.lvl < b.lvl end
+		return a.id < b.id
+	end)
+	local ids = {}
+	for i, it in ipairs(items) do ids[i] = it.id end
+	local key = table.concat(ids, ",")
+	if key == sortApplied then return end
+	local super = C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID and Try(C_SuperTrack.GetSuperTrackedQuestID)
+	for _, it in ipairs(items) do
+		it.type = Plain(Try(QL.GetQuestWatchType, it.id))
+		Try(QL.RemoveQuestWatch, it.id)
+	end
+	-- The tracker shows the newest watch on top (seen in game 2026-11-28):
+	-- watch from the bottom of the wanted order up.
+	for i = #items, 1, -1 do
+		local it = items[i]
+		if it.type ~= nil then Try(QL.AddQuestWatch, it.id, it.type) else Try(QL.AddQuestWatch, it.id) end
+	end
+	if super and super ~= 0 and C_SuperTrack.SetSuperTrackedQuestID
+		and Try(C_SuperTrack.GetSuperTrackedQuestID) ~= super then
+		Try(C_SuperTrack.SetSuperTrackedQuestID, super)
+	end
+	sortApplied = key
+end
+end -- do (tracker order)
+
+
+-- ------------------------------------------------------------ for QuestKillXP.lua
+ns.UpdateTrackerXP, ns.SortTracker = UpdateTrackerXP, SortTracker

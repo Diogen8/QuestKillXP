@@ -11,5 +11,7 @@ Errors.lua
 QuestKillXP.lua
 Damage.lua
 Way.lua
+Tracker.lua
+ZoneQuests.lua
 QuestsUA.lua
 QuestWowhead.lua
