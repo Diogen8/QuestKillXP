@@ -216,7 +216,8 @@ end
 
 -- The table's columns, in x from the list's left edge (340 wide): zone | levels | quests | in log.
 -- Sizes and grid as the Experience window (user, 2026-11-28; drawn 1.5x before).
-local ZT_W, ZT_ROW, ZT_HEAD = 340, 15, 18
+-- Rows 18 (15 left the cells cramped: user).
+local ZT_W, ZT_ROW, ZT_HEAD = 340, 18, 20
 local ZT_SPLIT = { 176, 252, 296 }      -- the column borders
 local ZT_LVL_MID = (ZT_SPLIT[1] + ZT_SPLIT[2]) / 2
 local ZT_LINE = { 0.6, 0.45, 0.15, 0.45 }
@@ -445,7 +446,7 @@ local function ZoneRow(i)
 	ColumnLines(r)
 	r.check = CreateFrame("CheckButton", nil, r, "UICheckButtonTemplate")
 	r.check:SetSize(14, 14)
-	r.check:SetPoint("LEFT", 1, 0)
+	r.check:SetPoint("LEFT", 3, 0)
 	r.check:SetHitRectInsets(0, 0, 0, 0)
 	r.check:SetScript("OnClick", function(self) SetZoneShown(r.zone, self:GetChecked() and true or false) end)
 	r.check:SetScript("OnEnter", function(self)
@@ -455,8 +456,8 @@ local function ZoneRow(i)
 	end)
 	r.check:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	r.name:SetPoint("LEFT", 19, 0)
-	r.name:SetWidth(ZT_SPLIT[1] - 23)
+	r.name:SetPoint("LEFT", 22, 0)
+	r.name:SetWidth(ZT_SPLIT[1] - 28)
 	r.name:SetJustifyH("LEFT")
 	r.name:SetWordWrap(false)
 	-- Levels "26 - 28": the dash on the column's middle, the numbers either side of it.
@@ -783,7 +784,7 @@ local function MakeZoneWin()
 	thLine:SetPoint("BOTTOMRIGHT")
 	ColumnLines(th)
 	local hZone = th:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	hZone:SetPoint("LEFT", 19, 0)   -- over the zone names (right of the checkboxes)
+	hZone:SetPoint("LEFT", 22, 0)   -- over the zone names (right of the checkboxes)
 	hZone:SetText("Zone")
 	for _, c in ipairs({
 		{ ZT_SPLIT[1], ZT_SPLIT[2], "Levels" }, { ZT_SPLIT[2], ZT_SPLIT[3], "Quests" }, { ZT_SPLIT[3], ZT_W, "In log" },
