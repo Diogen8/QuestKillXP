@@ -1902,6 +1902,15 @@ local function MakeOptions()
 		local start = IsShiftKeyDown() and ns.StartIntroPhotos or ns.StartIntro
 		if start then C_Timer.After(0.2, start) end
 	end)
+	-- The same photo run as a button of its own (user: a button, not a key).
+	local photos = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+	photos:SetSize(150, 22)
+	photos:SetPoint("LEFT", intro, "RIGHT", 8, 0)
+	photos:SetText("Screenshot the intro")
+	photos:SetScript("OnClick", function()
+		if SettingsPanel and SettingsPanel:IsShown() then pcall(HideUIPanel, SettingsPanel) end
+		if ns.StartIntroPhotos then C_Timer.After(0.2, ns.StartIntroPhotos) end
+	end)
 
 	-- Other authors' addons this one uses: on (green) or off / not installed
 	-- (red), with what each one gives here. Checked each time the page opens.
