@@ -81,7 +81,7 @@ end
 -- originals and shifted anew; blocks no longer wanted are put back.
 local ShiftBlocks
 do
-local SHIFT = 26   -- the row (16) and room above and below it (user: the ready row stuck to it)
+local SHIFT = 34   -- the row (24) and room above and below it (user: the ready row stuck to it)
 local shifted = {}   -- block -> { pts = its anchors as the game set them, y1 = first one's y as we set it }
 
 local function Points(b)
@@ -524,11 +524,12 @@ local function UpdateTrackerXP()
 		local d = readyDivider
 		if stripShown then
 			local L, R = bandL or divL, bandR or divR
-			-- 16 high, just under the last quest in progress; the rest of the
-			-- gap stays free above the first ready quest (its padding).
+			-- 24 high (user: room above and below the text), just under the last
+			-- quest in progress; the rest of the gap stays free above the first
+			-- ready quest (its padding).
 			local gap = (gapTop or divY) - (gapBot or divY)
-			local top = (gap >= 22) and (gapTop - 3) or (divY + 8)
-			local bot = top - 16
+			local top = (gap >= 30) and (gapTop - 3) or (divY + 12)
+			local bot = top - 24
 			local mid = (top + bot) / 2
 			d.plate:ClearAllPoints()
 			d.plate:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", L, top)
@@ -610,12 +611,12 @@ local function UpdateTrackerXP()
 			trackTotal:SetText(single[1])
 			trackTotal:ClearAllPoints()
 			trackTotal:SetJustifyH("LEFT")
-			trackTotal:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", colLeft + 6, lowest - 9)
+			trackTotal:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", colLeft + 6, lowest - 13)
 			local lab = trackTotal.label
 			lab:SetText(single[2])
 			lab:ClearAllPoints()
 			lab:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT",
-				(titleX and titleX > colLeft) and titleX or colLeft + 80, lowest - 9)
+				(titleX and titleX > colLeft) and titleX or colLeft + 80, lowest - 13)
 			lab:Show()
 		else
 			trackTotal:SetFontObject("GameFontNormal")
@@ -629,10 +630,10 @@ local function UpdateTrackerXP()
 			-- placed above
 		elseif bandL then
 			trackTotal:SetJustifyH("LEFT")
-			trackTotal:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", bandL + 8, lowest - 9)
+			trackTotal:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", bandL + 8, lowest - 13)
 		else
 			trackTotal:SetJustifyH("RIGHT")
-			trackTotal:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right, lowest - 9)
+			trackTotal:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right, lowest - 13)
 		end
 		trackTotal:Show()
 		local plate = trackTotal.plate
@@ -644,7 +645,7 @@ local function UpdateTrackerXP()
 		if tr <= tl then tl, tr = left - 30, right + 20 end
 		plate:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", tl, lowest - 5)
 		plate:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", tr,
-			lowest - 9 - (trackTotal:GetStringHeight() or 24) - 5)
+			lowest - 13 - (trackTotal:GetStringHeight() or 24) - 8)
 		plate:SetShown(#lines > 0)
 		-- An outer frame round the whole block (user), in the gold of the XP
 		-- column's edges: from the top of the list to the bottom of the plate,
@@ -660,7 +661,7 @@ local function UpdateTrackerXP()
 			trackTotal.edges = edges
 		end
 		local fTop = (colItems and colItems[1]) and (colItems[1].top + 4) or (lowest - 5)
-		local fBot = (#lines > 0) and (lowest - 9 - (trackTotal:GetStringHeight() or 24) - 5) or (lowest - 5)
+		local fBot = (#lines > 0) and (lowest - 13 - (trackTotal:GetStringHeight() or 24) - 8) or (lowest - 5)
 		local sides = {
 			{ tl, fTop, tr, fTop - 1 }, { tl, fBot + 1, tr, fBot },   -- top, bottom
 			{ tl, fTop, tl + 1, fBot }, { tr - 1, fTop, tr, fBot },   -- left, right
