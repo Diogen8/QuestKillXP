@@ -81,6 +81,7 @@ local function UpdateTrackerXP()
 	local dimNow = {}
 	local divY, divL, divR      -- where the "Ready to turn in" divider goes (none: nil)
 	local colLeft, colItems     -- the XP column's left edge and its labels
+	local bandL, bandR          -- the whole block, column and tracker: tints and totals plate
 	if tracker and tracker:IsVisible() and not DB.noTrackerXP then
 		-- Every quest of the log with XP: green when it can be handed in,
 		-- yellow while not done (the tracker only lists tracked ones).
@@ -259,6 +260,9 @@ local function UpdateTrackerXP()
 				local bg = col:CreateTexture(nil, "BACKGROUND")
 				bg:SetAllPoints(col)
 				bg:SetColorTexture(0.08, 0.06, 0.03, 0.7)
+				-- The tint of its part (yellow / green), over the dark backing.
+				col.tint = col:CreateTexture(nil, "ARTWORK")
+				col.tint:SetAllPoints(col)
 				for _, side in ipairs({ "LEFT", "RIGHT" }) do
 					local e = col:CreateTexture(nil, "BORDER")
 					e:SetColorTexture(0.6, 0.45, 0.15, 0.6)
@@ -270,9 +274,14 @@ local function UpdateTrackerXP()
 			end
 			if #list > 0 then
 				local top, bottom = list[1].top + 4, list[#list].bottom - 4
-				-- Each part reaches the divider line, a small gap either side of it.
+				-- Each part reaches the divider line, a small gap either side of it;
+				-- the last one goes down to the end of the list (as the tints).
 				if divY and k == 1 then bottom = divY + 4 end
 				if divY and k == 2 then top = divY - 4 end
+				if lowest and (k == 2 or #parts[2] == 0) then bottom = lowest - 4 end
+				local green = true
+				for _, it in ipairs(list) do if not it.done then green = false end end
+				if green then col.tint:SetColorTexture(0.3, 1, 0.3, 0.2) else col.tint:SetColorTexture(1, 0.82, 0.1, 0.2) end
 				col:ClearAllPoints()
 				col:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", colLeft, top)
 				col:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", colRight, bottom)
@@ -281,7 +290,45 @@ local function UpdateTrackerXP()
 				col:Hide()
 			end
 		end
+		-- Tints behind the list in the bar's colours (user), 0.2 alpha: yellow
+		-- behind the quests in progress, green behind the ready ones; across the
+		-- column and the tracker. Our own frame just under the tracker's level
+		-- (the tracker itself is not touched), so its text stays on top.
+		local tl, tr = (tracker:GetLeft() or 0) * scale, (tracker:GetRight() or 0) * scale
+		bandL, bandR = math.min(colLeft, tl), math.max(colRight, tr)
+		local bands = trackHolder.bands
+		if not bands then
+			bands = CreateFrame("Frame", nil, UIParent)
+			bands.todo = bands:CreateTexture(nil, "BACKGROUND")
+			bands.todo:SetColorTexture(1, 0.82, 0.1, 0.2)
+			bands.ready = bands:CreateTexture(nil, "BACKGROUND")
+			bands.ready:SetColorTexture(0.3, 1, 0.3, 0.2)
+			trackHolder.bands = bands
+		end
+		bands:SetFrameStrata(tracker:GetFrameStrata())
+		bands:SetFrameLevel(math.max(0, tracker:GetFrameLevel() - 1))
+		local first, bottom = colItems[1], (lowest or 0) - 4
+		local function Band(tex, top, bot)
+			tex:ClearAllPoints()
+			tex:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", bandL, top)
+			tex:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", bandR, bot)
+			tex:Show()
+		end
+		bands.todo:Hide()
+		bands.ready:Hide()
+		if first and lowest then
+			if divY then
+				Band(bands.todo, first.top + 4, divY + 4)
+				Band(bands.ready, divY - 4, bottom)
+			else
+				local allDone = true
+				for _, it in ipairs(colItems) do if not it.done then allDone = false end end
+				Band(allDone and bands.ready or bands.todo, first.top + 4, bottom)
+			end
+		end
+		bands:Show()
 	end
+	if (n == 0 or not bandL) and trackHolder and trackHolder.bands then trackHolder.bands:Hide() end
 	if not readyDivider then
 		local h = TrackHolder()
 		readyDivider = {
@@ -298,6 +345,7 @@ local function UpdateTrackerXP()
 	do
 		local d = readyDivider
 		if divY then
+			if bandL and bandR then divL, divR = bandL, bandR end   -- across the whole block
 			local w = d.text:GetStringWidth() or 80
 			local mid = (divL + divR) / 2
 			d.text:ClearAllPoints()
@@ -342,8 +390,8 @@ local function UpdateTrackerXP()
 		local left = (tracker:GetLeft() or 0) * (tracker:GetEffectiveScale() / UIParent:GetEffectiveScale()) + 30
 		local line = trackTotal.line
 		line:ClearAllPoints()
-		line:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, lowest - 4)
-		line:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right + 20, lowest - 4)
+		line:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", bandL or left, lowest - 4)
+		line:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", bandR or (right + 20), lowest - 4)
 		line:Show()
 		-- Two totals: ready to hand in (green), tracked and not done (yellow).
 		local lines = {}
@@ -355,9 +403,10 @@ local function UpdateTrackerXP()
 		trackTotal:Show()
 		local plate = trackTotal.plate
 		plate:ClearAllPoints()
-		-- As wide as the tracker's header bands: its own left and right edges.
+		-- The whole block's width (user: 100%): the XP column and the tracker.
 		local k = tracker:GetEffectiveScale() / UIParent:GetEffectiveScale()
 		local tl, tr = (tracker:GetLeft() or 0) * k, (tracker:GetRight() or 0) * k
+		if bandL and bandR and bandR > bandL then tl, tr = bandL, bandR end
 		if tr <= tl then tl, tr = left - 30, right + 20 end
 		plate:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", tl, lowest - 5)
 		plate:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", tr,
