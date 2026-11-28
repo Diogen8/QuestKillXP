@@ -225,8 +225,7 @@ local STEPS = {
 	  text = Gold("Quests you haven't taken yet") .. "\n"
 		.. Gold("Click") .. " a " .. Icon("Interface\\GossipFrame\\AvailableQuestIcon")
 		.. " quest icon on the world map or the minimap: its page opens, with objectives, rewards "
-		.. "and a Wowhead link (" .. White("Ctrl+C") .. " to copy).\n"
-		.. Grey("Items and money show once the quest is in your log.") },
+		.. "and a Wowhead link (" .. White("Ctrl+C") .. " to copy)." },
 	{ title = "Quest tracker",
 	  target = function()
 		return Visible(_G.ObjectiveTrackerFrame) and { Visible(_G.ObjectiveTrackerFrame),

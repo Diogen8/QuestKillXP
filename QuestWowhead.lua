@@ -276,11 +276,8 @@ local function Rewards(id)
 		lines[#lines + 1] = head
 		for _, l in ipairs(also) do lines[#lines + 1] = l end
 	end
-	if not choices then
-		-- Same dark ink as the rest: the old pale brown washed out on the parchment.
-		lines[#lines + 1] = " "
-		lines[#lines + 1] = "Items and money: shown once the quest is in your log."
-	end
+	-- No note about items and money for quests not in the log (user: the
+	-- rewards are already shown; the note only took room).
 	return table.concat(lines, "\n"), logDesc
 end
 
