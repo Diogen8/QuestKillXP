@@ -1849,7 +1849,7 @@ local function MakeOptions()
 	local f = CreateFrame("Frame")
 	local head = f:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
 	head:SetPoint("TOPLEFT", 16, -16)
-	head:SetText("Quest Kill XP")
+	head:SetText("John Dezzer Adventurer Guide")
 
 	-- The damage table is personal (DB.personal): no switch here. An empty
 	-- anchor keeps the checkboxes below in place.
@@ -1943,7 +1943,7 @@ local function MakeOptions()
 	-- (a frame made visible never got it, so checkboxes and On/Off stayed blank).
 	f:Hide()
 
-	local cat = Settings.RegisterCanvasLayoutCategory(f, "Quest Kill XP")
+	local cat = Settings.RegisterCanvasLayoutCategory(f, "John Dezzer Adventurer Guide")
 	Settings.RegisterAddOnCategory(cat)
 	ns.optionsCategory = cat   -- the intro opens this page
 end

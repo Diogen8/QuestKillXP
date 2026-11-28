@@ -49,10 +49,17 @@ local function SomeQuest()
 end
 
 -- The example mob tooltip: what our lines look like under a quest mob's name.
+-- A tooltip of our own: the game's GameTooltip was hidden again at once by
+-- whatever the mouse was over (the step showed only the card).
+local exampleTip
 local function ExampleTooltip(on)
-	local tt = GameTooltip
+	if not exampleTip then
+		exampleTip = CreateFrame("GameTooltip", "QuestKillXPExampleTip", UIParent, "GameTooltipTemplate")
+		exampleTip:SetFrameStrata("TOOLTIP")
+	end
+	local tt = exampleTip
 	if not on then
-		if tt.qkxExample then tt:Hide() tt.qkxExample = nil end
+		tt:Hide()
 		return
 	end
 	tt:SetOwner(UIParent, "ANCHOR_NONE")
@@ -67,7 +74,27 @@ local function ExampleTooltip(on)
 	tt:AddLine("   |cff999999Killed:|r 19 |cff999999kills,|r 4,210 |cff999999XP|r", 1, 1, 1)
 	tt:AddLine("   |cff999999Left:|r      5 |cff999999kills,|r 1,100 |cff999999XP|r", 1, 1, 1)
 	tt:Show()
-	tt.qkxExample = true
+end
+
+-- Our addon's line in the Options window's AddOns list (to frame it).
+local function FindText(frame, text, depth)
+	if not frame or depth > 12 then return end
+	for _, r in ipairs({ frame:GetRegions() }) do
+		if r.GetText and r:IsVisible() and r:GetText() == text then return r end
+	end
+	for _, c in ipairs({ frame:GetChildren() }) do
+		if c:IsVisible() then
+			local found = FindText(c, text, depth + 1)
+			if found then return found end
+		end
+	end
+end
+local function OurListEntry()
+	local panel = _G.SettingsPanel
+	local list = panel and (panel.CategoryList or panel)
+	local fs = Visible(list) and FindText(list, "John Dezzer Adventurer Guide", 0)
+	local row = fs and fs:GetParent()
+	return Visible(row) or (fs and fs:IsVisible() and fs)
 end
 
 local function OpenSettings(on)
@@ -86,7 +113,7 @@ end
 -- the step opens / is left. target: the frame(s) to light; a step whose
 -- target is not on screen is skipped.
 local STEPS = {
-	{ title = "Quest Kill XP",
+	{ title = "John Dezzer Adventurer Guide",
 	  text = "A short tour: each step opens and shows one part of the addon.\nNext to go on, Skip to close it." },
 	{ title = "XP bar",
 	  enter = function() if ns.ShowBarTip then ns.ShowBarTip(true) end end,
@@ -137,20 +164,25 @@ local STEPS = {
 	{ title = "Mob tooltips",
 	  enter = function() ExampleTooltip(true) end,
 	  leave = function() ExampleTooltip(false) end,
-	  target = function() return GameTooltip.qkxExample and Visible(GameTooltip) end,
-	  text = "An example. Under a quest mob's name: Killed, how many you killed for the quest and their XP; "
-		.. "Left, how many are still needed and the XP they bring." },
+	  target = function() return Visible(exampleTip) end,
+	  text = "Hover a mob your quest needs, and its tooltip gets two lines (this one is an example):\n"
+		.. "Killed: how many you killed for the quest, and the XP they gave.\n"
+		.. "Left: how many are still needed, and the XP they will bring." },
 	{ title = "/way",
 	  enter = function() if ns.WayDemo then ns.WayDemo(true) end end,
 	  leave = function() if ns.WayDemo then ns.WayDemo(false) end end,
 	  target = function() return Visible(_G.QuestKillXPArrow) end,
-	  text = "/way 57 55 puts a star on the map and minimap; this arrow leads you to it.\n"
-		.. "An example star is set just east of you now; it goes when you leave this step." },
+	  text = "Got coordinates from a guide, Wowhead or chat (\"the cave is at 57, 55\")? "
+		.. "Type /way 57 55: a star appears there on the map and minimap, and this arrow leads you to it, "
+		.. "with the distance. Within 10 yards the star is reached and goes away.\n"
+		.. "Right now an example star is set just east of you." },
 	{ title = "Settings",
 	  enter = function() OpenSettings(true) end,
 	  leave = function() OpenSettings(false) end,
 	  target = function() return Visible(_G.SettingsPanel) end,
-	  text = "Esc > Options > AddOns > Quest Kill XP: what to show, and \"Show intro again\" for this tour." },
+	  mark = OurListEntry,
+	  text = "Esc > Options > AddOns > John Dezzer Adventurer Guide (framed in the list): "
+		.. "what to show, and \"Show intro again\" for this tour." },
 }
 
 local function Done(seen)
@@ -183,9 +215,31 @@ local function Rect(t)
 	return l - PAD, b - PAD, r + PAD, tp + PAD
 end
 
+-- A second gold frame inside the lit part, around one thing in it
+-- (step.mark: our line in the Options window's AddOns list).
+local function PlaceMark(s)
+	local m = tour.mark
+	local l, b, r, t = Rect(s.mark and s.mark())
+	if not l then
+		for _, e in ipairs(m) do e:Hide() end
+		return
+	end
+	l, b, r, t = l + 3, b + 3, r - 3, t - 3      -- Rect's padding, less
+	m[1]:SetPoint("BOTTOMLEFT", tour, "BOTTOMLEFT", l, t - 2)
+	m[1]:SetPoint("TOPRIGHT", tour, "BOTTOMLEFT", r, t)
+	m[2]:SetPoint("BOTTOMLEFT", tour, "BOTTOMLEFT", l, b)
+	m[2]:SetPoint("TOPRIGHT", tour, "BOTTOMLEFT", r, b + 2)
+	m[3]:SetPoint("BOTTOMLEFT", tour, "BOTTOMLEFT", l, b)
+	m[3]:SetPoint("TOPRIGHT", tour, "BOTTOMLEFT", l + 2, t)
+	m[4]:SetPoint("BOTTOMLEFT", tour, "BOTTOMLEFT", r - 2, b)
+	m[4]:SetPoint("TOPRIGHT", tour, "BOTTOMLEFT", r, t)
+	for _, e in ipairs(m) do e:Show() end
+end
+
 local function Layout()
 	local s = cur and STEPS[cur]
 	if not s then return end
+	PlaceMark(s)
 	local W, H = UIParent:GetWidth(), UIParent:GetHeight()
 	local l, b, r, t = Rect(s.target and s.target())
 	local d = tour.dims
@@ -286,6 +340,13 @@ local function MakeTour()
 		tx:SetColorTexture(1, 0.82, 0, 1)
 		tour.lit[i] = tx
 	end
+	tour.mark = {}
+	for i = 1, 4 do
+		local tx = top:CreateTexture(nil, "OVERLAY")
+		tx:SetColorTexture(1, 0.82, 0, 1)
+		tx:Hide()
+		tour.mark[i] = tx
+	end
 	local arrow = top:CreateTexture(nil, "OVERLAY")
 	arrow:SetSize(48, 48)
 	arrow:SetTexture("Interface\\Minimap\\MinimapArrow")
@@ -349,6 +410,7 @@ local function MakeTour()
 		clock = clock + elapsed
 		local a = 0.55 + 0.45 * math.abs(math.sin(clock * 2.5))
 		for _, e in ipairs(tour.lit) do e:SetAlpha(a) end
+		for _, e in ipairs(tour.mark) do e:SetAlpha(1.55 - a) end   -- pulses against the outer frame
 		tour.arrow:SetAlpha(a)
 		wait = wait - elapsed
 		if wait <= 0 then

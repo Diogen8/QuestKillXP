@@ -1,4 +1,4 @@
-# Quest Kill XP
+# John Dezzer Adventurer Guide
 
 Experience and quest helper for WoW Forever. Works on top of Questie.
 
@@ -62,7 +62,7 @@ Open it with the scroll button by the minimap.
 
 ## Settings
 
-Esc → Options → AddOns → Quest Kill XP.
+Esc → Options → AddOns → John Dezzer Adventurer Guide.
 
 - Kill XP bar.
 - XP of ready quests on the tracker.
