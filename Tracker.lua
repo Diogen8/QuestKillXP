@@ -83,6 +83,7 @@ local function UpdateTrackerXP()
 	local colLeft, colItems     -- the XP column's left edge and its labels
 	local bandL, bandR          -- the whole block, column and tracker: tints and totals plate
 	local titleX                -- where the quest titles start
+	local gapTop, gapBot        -- the free space between the last quest in progress and the first ready one
 	if tracker and tracker:IsVisible() and not DB.noTrackerXP then
 		-- Every quest of the log with XP: green when it can be handed in,
 		-- yellow while not done (the tracker only lists tracked ones).
@@ -246,6 +247,7 @@ local function UpdateTrackerXP()
 					local bottom = above and above.fs:GetBottom()
 					if bottom then
 						divY = (bottom * scale + rows[i].top) / 2
+						gapTop, gapBot = bottom * scale, rows[i].top
 						-- From the XP column's left edge when it is on the left, across the list.
 						divL = math.min((tracker:GetLeft() or 0) * scale + 30, colLeft)
 						divR = right + 20
@@ -395,37 +397,54 @@ local function UpdateTrackerXP()
 		for bg, a in pairs(b.hidden or {}) do pcall(bg.SetAlpha, bg, a) end
 		b.hidden = {}
 	end
+	-- The footer row of the quests in progress (user): right after the last of
+	-- them, in the free space before the first ready quest (the tracker's own
+	-- lines are never moved). A dark strip across the block: the sum in the XP
+	-- column under the numbers, "In progress" where the titles start, a green
+	-- line under it where the ready quests begin.
 	if not readyDivider then
 		local h = TrackHolder()
 		readyDivider = {
-			left = h:CreateTexture(nil, "ARTWORK"), right = h:CreateTexture(nil, "ARTWORK"),
+			plate = h:CreateTexture(nil, "BACKGROUND"),
+			top = h:CreateTexture(nil, "ARTWORK"), bottom = h:CreateTexture(nil, "ARTWORK"),
+			num = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"),
 			text = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"),
 		}
-		readyDivider.left:SetColorTexture(0.4, 1, 0.4, 0.6)
-		readyDivider.right:SetColorTexture(0.4, 1, 0.4, 0.6)
-		readyDivider.left:SetHeight(1)
-		readyDivider.right:SetHeight(1)
-		readyDivider.text:SetText("Ready to turn in")
-		readyDivider.text:SetTextColor(0.4, 1, 0.4)
+		readyDivider.plate:SetColorTexture(0.08, 0.06, 0.03, 0.85)
+		readyDivider.top:SetColorTexture(1, 0.82, 0, 0.5)
+		readyDivider.bottom:SetColorTexture(0.4, 1, 0.4, 0.6)
+		readyDivider.top:SetHeight(1)
+		readyDivider.bottom:SetHeight(1)
+		readyDivider.num:SetJustifyH("LEFT")
+		readyDivider.num:SetTextColor(1, 0.82, 0)
+		readyDivider.text:SetJustifyH("LEFT")
+		readyDivider.text:SetText("In progress")
+		readyDivider.text:SetTextColor(1, 0.82, 0)
 	end
+	local stripShown = divY ~= nil and colLeft ~= nil and pendingTotal > 0
 	do
 		local d = readyDivider
-		if divY then
-			if bandL and bandR then divL, divR = bandL, bandR end   -- across the whole block
-			local w = d.text:GetStringWidth() or 80
-			local mid = (divL + divR) / 2
+		if stripShown then
+			local L, R = bandL or divL, bandR or divR
+			local h = math.max((gapTop or divY) - (gapBot or divY), 14)
+			local top, bot = divY + h / 2, divY - h / 2
+			d.plate:ClearAllPoints()
+			d.plate:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", L, top)
+			d.plate:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", R, bot)
+			d.top:ClearAllPoints()
+			d.top:SetPoint("LEFT", UIParent, "BOTTOMLEFT", L, top)
+			d.top:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", R, top)
+			d.bottom:ClearAllPoints()
+			d.bottom:SetPoint("LEFT", UIParent, "BOTTOMLEFT", L, bot)
+			d.bottom:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", R, bot)
+			d.num:SetText(Num(pendingTotal) .. " XP")
+			d.num:ClearAllPoints()
+			d.num:SetPoint("LEFT", UIParent, "BOTTOMLEFT", colLeft + 6, divY)
 			d.text:ClearAllPoints()
-			d.text:SetPoint("CENTER", UIParent, "BOTTOMLEFT", mid, divY)
-			d.left:ClearAllPoints()
-			d.left:SetPoint("LEFT", UIParent, "BOTTOMLEFT", divL, divY)
-			d.left:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", mid - w / 2 - 6, divY)
-			d.right:ClearAllPoints()
-			d.right:SetPoint("LEFT", UIParent, "BOTTOMLEFT", mid + w / 2 + 6, divY)
-			d.right:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", divR, divY)
+			d.text:SetPoint("LEFT", UIParent, "BOTTOMLEFT",
+				(titleX and titleX > colLeft) and titleX or colLeft + 80, divY)
 		end
-		d.text:SetShown(divY ~= nil)
-		d.left:SetShown(divY ~= nil)
-		d.right:SetShown(divY ~= nil)
+		for _, part in pairs(d) do part:SetShown(stripShown) end
 	end
 	-- Not in combat (the tracker may hold secure item buttons): keep as is.
 	if not (InCombatLockdown and InCombatLockdown()) then
@@ -468,7 +487,7 @@ local function UpdateTrackerXP()
 		local single
 		if colLeft and (total > 0 or pendingTotal > 0) then
 			local nums, names = {}, {}
-			if pendingTotal > 0 then
+			if pendingTotal > 0 and not stripShown then   -- else in its own footer row
 				nums[#nums + 1] = "|cffffd100" .. Num(pendingTotal) .. " XP|r"
 				names[#names + 1] = "|cffffd100In progress|r"
 			end
