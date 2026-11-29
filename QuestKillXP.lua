@@ -1418,8 +1418,12 @@ local function MakeKillBar()
 	killBar.readyText, killBar.pendingText = readyText, pendingText
 	killBar:SetScript("OnSizeChanged", function() UpdateKillBar() end)
 	killBar:EnableMouse(true)
-	killBar:SetScript("OnEnter", function(self) self.tipAt = 0 StatsTooltip(self) end)
-	killBar:SetScript("OnLeave", HideStatsTooltip)
+	-- Seen only under the mouse (user, 2026-11-29): else the game's own XP
+	-- bar shows through (alpha 0 still takes the mouse); on hover ours with
+	-- the table.
+	killBar:SetAlpha(0)
+	killBar:SetScript("OnEnter", function(self) self:SetAlpha(1) self.tipAt = 0 StatsTooltip(self) end)
+	killBar:SetScript("OnLeave", function(self) self:SetAlpha(0) HideStatsTooltip() end)
 	-- The colour under the cursor is lit in the tooltip: follow the cursor.
 	killBar:SetScript("OnUpdate", function(self, elapsed)
 		if not (tip and tip:IsShown() and self:IsMouseOver()) then return end
@@ -2173,6 +2177,8 @@ ns.StartHandDrag, ns.StopHandDrag = StartHandDrag, StopHandDrag
 ns.log, ns.QuestRewardXP = log, QuestRewardXP
 -- For the intro: the XP bar's tooltip shown (true) or hidden, as on hover.
 ns.ShowBarTip = function(on)
+	-- The bar is seen only under the mouse: shown for the tour's step too.
+	if killBar then killBar:SetAlpha((on or killBar:IsMouseOver()) and 1 or 0) end
 	if on then
 		if killBar and killBar:IsVisible() then StatsTooltip(killBar) end
 	else
