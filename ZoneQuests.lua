@@ -344,7 +344,24 @@ local function OpenZoneMap(z)
 	end
 end
 
-local QL_W, QL_LINE, QL_MAX = 250, 16, 22   -- list width, line height, lines before it scrolls
+-- Each group of the table folds (user: collapse): the ticked rows under the
+-- "Zone" header, the unticked under "Hidden zones". Kept per tab.
+local function Folded(mode, part)
+	return type(DB.zoneFold) == "table" and DB.zoneFold[mode .. part] or false
+end
+
+local function FoldIcon(parent)
+	local t = parent:CreateTexture(nil, "OVERLAY")
+	t:SetSize(12, 12)
+	t:SetPoint("LEFT", 5, 0)
+	return t
+end
+
+local function SetFoldIcon(t, folded)
+	t:SetTexture(folded and "Interface\Buttons\UI-PlusButton-Up" or "Interface\Buttons\UI-MinusButton-Up")
+end
+
+local QL_W, QL_LINE, QL_MAX = 270, 16, 22   -- list width, line height, lines before it scrolls
 
 local function MakeZoneQuests()
 	local p = CreateFrame("Frame", nil, zoneWin, BackdropTemplateMixin and "BackdropTemplate" or nil)
@@ -388,14 +405,51 @@ local function MakeZoneQuests()
 	return p
 end
 
+local FillZoneQuests
+
+-- A group head in the quest list ("Quests", "Hidden"): click folds it.
+local function QuestHead(p, i)
+	p.heads = p.heads or {}
+	local h = p.heads[i]
+	if h then return h end
+	h = CreateFrame("Button", nil, p.content)
+	h:SetHeight(QL_LINE)
+	h:SetHighlightTexture("Interface\QuestFrame\UI-QuestTitleHighlight", "ADD")
+	local bg = h:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints(h)
+	bg:SetColorTexture(0.45, 0.32, 0.08, 0.35)
+	h.fold = FoldIcon(h)
+	h.fold:SetPoint("LEFT", 3, 0)
+	h.text = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	h.text:SetPoint("LEFT", 20, 0)
+	h:SetScript("OnClick", function(self)
+		if type(DB.zoneFold) ~= "table" then DB.zoneFold = {} end
+		DB.zoneFold[self.key] = not DB.zoneFold[self.key] or nil
+		if p.zone then FillZoneQuests(p.zone) end
+	end)
+	p.heads[i] = h
+	return h
+end
+
 local function QuestLine(p, i)
 	local b = p.lines[i]
 	if b then return b end
 	b = CreateFrame("Button", nil, p.content)
 	b:SetHeight(QL_LINE)
 	b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	-- Ticked: in "Quests"; unticked: down in "Hidden", faded (user: as the zones).
+	b.check = CreateFrame("CheckButton", nil, b, "UICheckButtonTemplate")
+	b.check:SetSize(14, 14)
+	b.check:SetPoint("LEFT", 2, 0)
+	b.check:SetHitRectInsets(0, 0, 0, 0)
+	b.check:SetScript("OnClick", function(self)
+		if not b.quest then return end
+		if type(DB.questOff) ~= "table" then DB.questOff = {} end
+		DB.questOff[b.quest] = (not self:GetChecked()) or nil
+		if p.zone then FillZoneQuests(p.zone) end
+	end)
 	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	b.text:SetPoint("LEFT", 2, 0)
+	b.text:SetPoint("LEFT", 20, 0)
 	b.text:SetPoint("RIGHT", -40, 0)
 	b.text:SetJustifyH("LEFT")
 	b.text:SetWordWrap(false)
@@ -410,30 +464,56 @@ local function QuestLine(p, i)
 	return b
 end
 
-local function FillZoneQuests(z)
+function FillZoneQuests(z)
 	local p = zoneWin.quests
 	p.zone = z
 	p.title:SetText(z.name)
-	local y = 0
-	for i, q in ipairs(z.quests) do
-		local b = QuestLine(p, i)
-		b.quest = q.id
-		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", p.content, "TOPLEFT", 0, -y)
-		b:SetPoint("TOPRIGHT", p.content, "TOPRIGHT", 0, -y)
-		b.text:SetText(LevelHex(q.level, q.id) .. "[" .. q.level .. "] " .. q.name .. "|r")
-		b.log:SetText(q.taken and "in log" or "")
-		b:Show()
-		y = y + QL_LINE
+	local off = type(DB.questOff) == "table" and DB.questOff or {}
+	local fold = type(DB.zoneFold) == "table" and DB.zoneFold or {}
+	local groups = { { key = "qShown", name = "Quests" }, { key = "qHidden", name = "Hidden" } }
+	for _, q in ipairs(z.quests) do
+		local g = off[q.id] and groups[2] or groups[1]
+		g[#g + 1] = q
 	end
-	for i = #z.quests + 1, #p.lines do p.lines[i]:Hide() end
-	local fits = #z.quests <= QL_MAX
+	local y, k, rows = 0, 0, 0
+	for gi, g in ipairs(groups) do
+		local h = QuestHead(p, gi)
+		h:Hide()
+		if #g > 0 then
+			h.key = g.key
+			h.text:SetText(g.name .. "  |cff999999(" .. #g .. ")|r")
+			SetFoldIcon(h.fold, fold[g.key])
+			h:ClearAllPoints()
+			h:SetPoint("TOPLEFT", p.content, "TOPLEFT", 0, -y)
+			h:SetPoint("TOPRIGHT", p.content, "TOPRIGHT", 0, -y)
+			h:Show()
+			y, rows = y + QL_LINE, rows + 1
+			if not fold[g.key] then
+				for _, q in ipairs(g) do
+					k = k + 1
+					local b = QuestLine(p, k)
+					b.quest = q.id
+					b:ClearAllPoints()
+					b:SetPoint("TOPLEFT", p.content, "TOPLEFT", 0, -y)
+					b:SetPoint("TOPRIGHT", p.content, "TOPRIGHT", 0, -y)
+					b.text:SetText(LevelHex(q.level, q.id) .. "[" .. q.level .. "] " .. q.name .. "|r")
+					b.log:SetText(q.taken and "in log" or "")
+					b.check:SetChecked(not off[q.id])
+					b:SetAlpha(off[q.id] and 0.6 or 1)
+					b:Show()
+					y, rows = y + QL_LINE, rows + 1
+				end
+			end
+		end
+	end
+	for i = k + 1, #p.lines do p.lines[i]:Hide() end
+	local fits = rows <= QL_MAX
 	local bar = p.scroll.ScrollBar or _G["QuestKillXPZoneQuestsScrollScrollBar"]
 	if bar then bar:SetShown(not fits) end
 	if fits then p.scroll:SetVerticalScroll(0) end
 	p.scroll:SetPoint("BOTTOMRIGHT", fits and -8 or -28, 8)
 	p.content:SetSize(QL_W - (fits and 16 or 36), math.max(10, y))
-	p:SetHeight(44 + math.min(#z.quests, QL_MAX) * QL_LINE + 10)
+	p:SetHeight(44 + math.max(1, math.min(rows, QL_MAX)) * QL_LINE + 10)
 	-- Right of the table, or left of it when there is no room on the right.
 	p:ClearAllPoints()
 	local right = zoneWin:GetRight()
@@ -513,7 +593,15 @@ local function ZoneRow(i)
 	return r
 end
 
-local function FillZones()
+local FillZones
+local function ToggleFold(part)
+	local mode = DB.zoneTab or "zones"
+	if type(DB.zoneFold) ~= "table" then DB.zoneFold = {} end
+	DB.zoneFold[mode .. part] = not Folded(mode, part) or nil
+	FillZones()
+end
+
+function FillZones()
 	if not zoneWin then return end
 	local mode = DB.zoneTab or "zones"
 	local sel, off = { 1, 0.82, 0 }, { 0.55, 0.55, 0.55 }
@@ -538,8 +626,11 @@ local function FillZones()
 	-- A band "Hidden zones" / "Hidden dungeons" above the unticked rows (they come last).
 	local head = zoneWin.hiddenHead
 	if not head then
-		head = CreateFrame("Frame", nil, zoneWin.content)
+		head = CreateFrame("Button", nil, zoneWin.content)
 		head:SetHeight(ZT_ROW)
+		head:SetHighlightTexture("Interface\QuestFrame\UI-QuestTitleHighlight", "ADD")
+		head:SetScript("OnClick", function() ToggleFold("Hidden") end)
+		head.fold = FoldIcon(head)
 		local bg = head:CreateTexture(nil, "BACKGROUND")
 		bg:SetAllPoints(head)
 		bg:SetColorTexture(0.45, 0.32, 0.08, 0.35)
@@ -560,7 +651,11 @@ local function FillZones()
 		zoneWin.hiddenHead = head
 	end
 	head:Hide()
-	for i, z in ipairs(list) do
+	local foldShown, foldHidden = Folded(mode, "Shown"), Folded(mode, "Hidden")
+	if zoneWin.headFold then SetFoldIcon(zoneWin.headFold, foldShown) end
+	SetFoldIcon(head.fold, foldHidden)
+	local k = 0
+	for _, z in ipairs(list) do
 		if z.hidden and not head:IsShown() then
 			head:ClearAllPoints()
 			head:SetPoint("TOPLEFT", zoneWin.content, "TOPLEFT", 0, -y)
@@ -569,7 +664,11 @@ local function FillZones()
 			head:Show()
 			y = y + ZT_ROW
 		end
-		local r = ZoneRow(i)
+		if (z.hidden and foldHidden) or (not z.hidden and foldShown) then
+			-- folded: the row is left out
+		else
+		k = k + 1
+		local r = ZoneRow(k)
 		r.zone = z
 		r:ClearAllPoints()
 		r:SetPoint("TOPLEFT", zoneWin.content, "TOPLEFT", 0, -y)
@@ -594,8 +693,9 @@ local function FillZones()
 		r.inLog:SetText(z.taken > 0 and z.taken or "")
 		r:Show()
 		y = y + ZT_ROW
+		end
 	end
-	for i = #list + 1, #zoneRows do zoneRows[i]:Hide() end
+	for i = k + 1, #zoneRows do zoneRows[i]:Hide() end
 	zoneWin.content:SetHeight(math.max(10, y))
 	-- The game gives a quest's own difficulty (the log's colours) only once
 	-- it has the quest's data; ask for the listed ones it lacks, once each.
@@ -857,6 +957,13 @@ local function MakeZoneWin()
 		h:SetTextColor(0.9, 0.8, 0.5)
 	end
 	zoneWin.headZone = hZone
+	-- Click the "Zone" header: fold the ticked rows.
+	local fold = CreateFrame("Button", nil, th)
+	fold:SetPoint("TOPLEFT")
+	fold:SetPoint("BOTTOMRIGHT", th, "BOTTOMLEFT", ZT_SPLIT[1], 0)
+	fold:SetHighlightTexture("Interface\QuestFrame\UI-QuestTitleHighlight", "ADD")
+	fold:SetScript("OnClick", function() ToggleFold("Shown") end)
+	zoneWin.headFold = FoldIcon(fold)
 
 	local scroll = CreateFrame("ScrollFrame", "QuestKillXPZonesScroll", zoneWin, "UIPanelScrollFrameTemplate")
 	scroll:SetPoint("TOPLEFT", 10, -44 - ZT_HEAD)
