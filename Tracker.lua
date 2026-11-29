@@ -345,7 +345,7 @@ local function UpdateTrackerXP()
 				col:SetFrameLevel(math.max(0, trackHolder:GetFrameLevel() - 1))
 				local bg = col:CreateTexture(nil, "BACKGROUND")
 				bg:SetAllPoints(col)
-				bg:SetColorTexture(0.08, 0.06, 0.03, 0.7)
+				bg:SetColorTexture(0.08, 0.06, 0.03, 0.35)
 				-- The tint of its part (yellow / green), over the dark backing.
 				col.tint = col:CreateTexture(nil, "ARTWORK")
 				col.tint:SetAllPoints(col)
@@ -367,7 +367,7 @@ local function UpdateTrackerXP()
 				if lowest and (k == 2 or #parts[2] == 0) then bottom = lowest - 4 end
 				local green = true
 				for _, it in ipairs(list) do if not it.done then green = false end end
-				if green then col.tint:SetColorTexture(0.3, 1, 0.3, 0.1) else col.tint:SetColorTexture(1, 0.82, 0.1, 0.1) end
+				if green then col.tint:SetColorTexture(0.3, 1, 0.3, 0.1) else col.tint:SetColorTexture(1, 0.82, 0.1, 0.05) end
 				col:ClearAllPoints()
 				col:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", colLeft, top)
 				col:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", colRight, bottom)
@@ -388,9 +388,9 @@ local function UpdateTrackerXP()
 			-- The dark backing of the XP column under the whole block: the 10%
 			-- tints alone let the world show through (water: blue, user 2026-11-29).
 			bands.base = bands:CreateTexture(nil, "BACKGROUND", nil, -1)
-			bands.base:SetColorTexture(0.08, 0.06, 0.03, 0.7)
+			bands.base:SetColorTexture(0.08, 0.06, 0.03, 0.35)
 			bands.todo = bands:CreateTexture(nil, "BACKGROUND")
-			bands.todo:SetColorTexture(1, 0.82, 0.1, 0.1)
+			bands.todo:SetColorTexture(1, 0.82, 0.1, 0.05)
 			bands.ready = bands:CreateTexture(nil, "BACKGROUND")
 			bands.ready:SetColorTexture(0.3, 1, 0.3, 0.1)
 			trackHolder.bands = bands
