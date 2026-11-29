@@ -543,9 +543,10 @@ end
 
 -- XP waiting in the log: `ready` from quests that can be handed in now,
 -- `pending` from tracked quests not done yet.
--- A quest counts as tracked when the game watches it OR Questie tracks it
--- (ticked in the log). The game dropped the watch of ready quests while
--- they stayed ticked, and their XP vanished from the bar (user 2026-11-29).
+-- A quest counts as tracked when the game watches it OR Questie tracks it.
+-- Every tracked quest counts, also those the game's tracker has no room
+-- for: the list was longer than fits, the ready ones (sorted last) were cut
+-- off, and the bar counted only the lines shown (user 2026-11-29).
 -- The tracker's sums use the same (ns.Watched), so both agree.
 -- Not a local: this file's main chunk is at Lua's 200-locals limit.
 function ns.Watched(q, info)
