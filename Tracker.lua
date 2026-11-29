@@ -451,20 +451,47 @@ local function UpdateTrackerXP()
 					c = bands:CreateTexture(nil, "BORDER")
 					bands.heads[nh] = c
 				end
-				local atlas = bg.GetAtlas and bg:GetAtlas()
-				if atlas then c:SetAtlas(atlas) else c:SetTexture(bg:GetTexture()) end
-				local okC, ulx, uly, llx, lly, urx, ury, lrx, lry = pcall(bg.GetTexCoord, bg)
-				if okC and ulx then
-					local l, r, t2, b2 = math.min(ulx, llx), math.max(urx, lrx), math.min(uly, ury), math.max(lly, lry)
-					c:SetTexCoord(l + HEAD_CUT * (r - l), r, t2, b2)
-				end
-				c:SetVertexColor(bg:GetVertexColor())
 				if not bands.hidden[bg] then hideNow[bg] = bg:GetAlpha() else hideNow[bg] = bands.hidden[bg] end
-				c:SetAlpha(hideNow[bg])
-				c:ClearAllPoints()
-				c:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", bandL, bg:GetTop() * scale)
-				c:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", bg:GetRight() * scale, bg:GetBottom() * scale)
-				c:Show()
+				-- The picture as the game draws it while the list is open; kept, as
+				-- a collapsed header lost it (user, 2026-11-29: no bar when collapsed).
+				local atlas = bg.GetAtlas and bg:GetAtlas()
+				local file = not atlas and bg:GetTexture()
+				local okC, ulx, uly, llx, lly, urx, ury, lrx, lry = pcall(bg.GetTexCoord, bg)
+				local fsTop, fsBot = h.fs:GetTop(), h.fs:GetBottom()
+				local fsMid = fsTop and fsBot and (fsTop + fsBot) / 2 * scale
+				local bgTop, bgBot = bg:GetTop() * scale, bg:GetBottom() * scale
+				if bg:IsShown() and (atlas or file) and (hideNow[bg] or 0) > 0 and bgTop - bgBot > 4 then
+					local look = { atlas = atlas, file = file, color = { bg:GetVertexColor() }, alpha = hideNow[bg],
+						h = bgTop - bgBot, dy = fsMid and (bgTop - fsMid) }
+					if okC and ulx then
+						look.coord = { math.min(ulx, llx), math.max(urx, lrx), math.min(uly, ury), math.max(lly, lry) }
+					end
+					bands.look = look
+					DB.headLook = look   -- kept for a list collapsed at login
+				end
+				bands.look = bands.look or DB.headLook
+				local look = bands.look
+				if look then
+					if look.atlas then c:SetAtlas(look.atlas) else c:SetTexture(look.file) end
+					local q = look.coord
+					if q then c:SetTexCoord(q[1] + HEAD_CUT * (q[2] - q[1]), q[2], q[3], q[4]) end
+					c:SetVertexColor(unpack(look.color))
+					c:SetAlpha(look.alpha)
+					-- Its own place, or (shrunk while collapsed) the kept height
+					-- round the header's text.
+					if bgTop - bgBot < look.h * 0.6 and fsMid and look.dy then
+						bgTop = fsMid + look.dy
+						bgBot = bgTop - look.h
+					end
+					c:ClearAllPoints()
+					c:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", bandL, bgTop)
+					c:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", bg:GetRight() * scale, bgBot)
+					c:Show()
+				else
+					-- Nothing seen yet to copy: the game's own stays.
+					c:Hide()
+					hideNow[bg] = nil
+				end
 			end
 		end
 		for i = nh + 1, #bands.heads do bands.heads[i]:Hide() end
