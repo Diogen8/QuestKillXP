@@ -1912,7 +1912,7 @@ local function MakeOptions()
 		function() return not DB.noReadyShift end,
 		function(v) DB.noReadyShift = not v; UpdateTrackerXP() end)
 	-- The user's experiment: the game's own tracker, ours only under the mouse.
-	local hoverCb = Check(shiftCb, "Tracker: our look only under the mouse",
+	local hoverCb = Check(shiftCb, "Tracker: show XP column and totals only on mouse-over",
 		function() return not DB.trackerAlways end,
 		function(v) DB.trackerAlways = not v; UpdateTrackerXP() end)
 
