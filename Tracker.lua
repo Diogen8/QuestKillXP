@@ -201,12 +201,8 @@ local function UpdateTrackerXP()
 		for q, info in pairs(log) do
 			if type(info.title) == "string" then
 				local xp = QuestRewardXP(q)
-				-- Only quests on the tracker (watched) can be lines of it.
-				local watched = true
-				if C_QuestLog and C_QuestLog.GetQuestWatchType then
-					local ok, v = pcall(C_QuestLog.GetQuestWatchType, q)
-					if ok then watched = Plain(v) ~= nil end
-				end
+				-- Tracked quests (the game's watch or Questie's, as the XP bar).
+				local watched = not ns.Watched or ns.Watched(q, info)
 				if xp and watched then ready[#ready + 1] = { title = info.title, xp = xp, done = info.complete } end
 			end
 		end
@@ -304,8 +300,13 @@ local function UpdateTrackerXP()
 				l:Show()
 				colW = math.max(colW, l:GetStringWidth() or 0)
 				items[#items + 1] = { l = l, top = t.top, bottom = t.top - (l:GetStringHeight() or 12), done = r.done }
-				if r.done then total = total + r.xp else pendingTotal = pendingTotal + r.xp end
 			end
+		end
+		-- The sums: every watched quest, also those the game's tracker leaves
+		-- out (no room: the ready ones at the bottom went missing, and with
+		-- them the bar's green; user, 2026-11-29). The bar counts the same.
+		for _, r in ipairs(ready) do
+			if r.done then total = total + r.xp else pendingTotal = pendingTotal + r.xp end
 		end
 		-- The sums stand in the column too: as wide as the widest of them.
 		for _, v in ipairs({ pendingTotal, total }) do
@@ -775,10 +776,6 @@ local function UpdateTrackerXP()
 		if trackTotal.label then trackTotal.label:Hide() end
 		for _, e in ipairs(trackTotal.edges or {}) do e:Hide() end
 	end
-	-- The XP bar shows these same sums while the tracker lists quests (user:
-	-- the two numbers differed); collapsed or hidden, it counts on its own.
-	local old = ns.trackSums
-	ns.trackSums = n > 0 and { ready = total, pending = pendingTotal } or nil
 	-- Where the mouse counts as over the tracker: our whole block, or (plain)
 	-- the game's lines plus where our column will stand.
 	trackArea = nil
@@ -792,16 +789,11 @@ local function UpdateTrackerXP()
 					and trackTotal.plate:GetBottom() or (lowest or tt) - 10
 				trackArea = { bandL or tl, math.max(bandR or tr, tr), tt, fb }
 			elseif not custom then
-				local m, rdy, pnd, low = SumsOnly(tracker)
-				if m > 0 then ns.trackSums = { ready = rdy, pending = pnd } end
+				local _, _, _, low = SumsOnly(tracker)
 				local off = trackHolder and trackHolder.lastCol and trackHolder.lastCol[1] or -40
 				trackArea = { tl + math.min(0, off), tr, tt, (low or tt) - 10 }
 			end
 		end
-	end
-	local s = ns.trackSums
-	if (old and old.ready) ~= (s and s.ready) or (old and old.pending) ~= (s and s.pending) then
-		if ns.UpdateKillBar then pcall(ns.UpdateKillBar) end
 	end
 	-- Ready quests a row down for the "In progress" row; once moved, all is
 	-- measured again (our labels follow the moved lines).

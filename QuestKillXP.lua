@@ -543,24 +543,26 @@ end
 
 -- XP waiting in the log: `ready` from quests that can be handed in now,
 -- `pending` from tracked quests not done yet.
+-- A quest counts as tracked when the game watches it OR Questie tracks it
+-- (ticked in the log). The game dropped the watch of ready quests while
+-- they stayed ticked, and their XP vanished from the bar (user 2026-11-29).
+-- The tracker's sums use the same (ns.Watched), so both agree.
+-- Not a local: this file's main chunk is at Lua's 200-locals limit.
+function ns.Watched(q, info)
+	if C_QuestLog and C_QuestLog.GetQuestWatchType then
+		local ok, v = pcall(C_QuestLog.GetQuestWatchType, q)
+		if ok and Plain(v) ~= nil then return true end
+	end
+	return Tracked(q, info)
+end
+
 local function ReadyXP()
-	-- The tracker's own sums while it lists quests (user: the bar said
-	-- +60,240, the tracker 49,890: Questie tracked quests the game's
-	-- tracker does not show). Tracker.lua sets them.
-	local s = ns.trackSums
-	if s then return s.ready, s.pending end
 	local ready, pending = 0, 0
 	-- Tracked quests only, both colours (user: the bar's green = the
-	-- tracker's "Ready", not every finished quest in the log). The game's
-	-- watch list, as the tracker; Questie's only when the game has none.
+	-- tracker's "Ready", not every finished quest in the log); every one of
+	-- them, also those the game's tracker has no line for.
 	for q, info in pairs(log) do
-		local watched
-		if C_QuestLog and C_QuestLog.GetQuestWatchType then
-			local ok, v = pcall(C_QuestLog.GetQuestWatchType, q)
-			if ok then watched = Plain(v) ~= nil end
-		end
-		if watched == nil then watched = Tracked(q, info) end
-		if watched then
+		if ns.Watched(q, info) then
 			local xp = QuestRewardXP(q) or 0
 			if info.complete then ready = ready + xp else pending = pending + xp end
 		end
