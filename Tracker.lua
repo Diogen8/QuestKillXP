@@ -268,6 +268,17 @@ local function UpdateTrackerXP()
 			end
 		end
 		colLeft = colRight - colW - 12
+		-- The list collapsed (no quest lines): the column where it was last, so
+		-- the header keeps our look (one header, "XP", stretched) and does not
+		-- jump to the game's design and back when opened (user, 2026-11-29).
+		do
+			local tlNow = (tracker:GetLeft() or 0) * scale
+			if n > 0 then
+				trackHolder.lastCol = { colLeft - tlNow, colRight - tlNow }
+			elseif trackHolder.lastCol then
+				colLeft, colRight = tlNow + trackHolder.lastCol[1], tlNow + trackHolder.lastCol[2]
+			end
+		end
 		for _, it in ipairs(items) do
 			it.l:ClearAllPoints()
 			it.l:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", colLeft + 6, it.top)
@@ -497,7 +508,7 @@ local function UpdateTrackerXP()
 		end
 		bands:Show()
 	end
-	if (n == 0 or not bandL) and trackHolder and trackHolder.bands then
+	if not bandL and trackHolder and trackHolder.bands then
 		local b = trackHolder.bands
 		b:Hide()
 		if b.xpHead then b.xpHead:Hide() end
