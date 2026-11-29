@@ -350,15 +350,16 @@ local function Folded(mode, part)
 	return type(DB.zoneFold) == "table" and DB.zoneFold[mode .. part] or false
 end
 
+-- "+" / "-" left of the group's name, in the header's gold (the game's
+-- plus/minus button pictures did not show here).
 local function FoldIcon(parent)
-	local t = parent:CreateTexture(nil, "OVERLAY")
-	t:SetSize(12, 12)
-	t:SetPoint("LEFT", 5, 0)
+	local t = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	t:SetPoint("LEFT", 6, 0)
 	return t
 end
 
 local function SetFoldIcon(t, folded)
-	t:SetTexture(folded and "Interface\Buttons\UI-PlusButton-Up" or "Interface\Buttons\UI-MinusButton-Up")
+	t:SetText(folded and "+" or "-")
 end
 
 local QL_W, QL_LINE, QL_MAX = 270, 16, 22   -- list width, line height, lines before it scrolls
@@ -646,7 +647,7 @@ function FillZones()
 		under:SetHeight(1)
 		under:SetPoint("BOTTOMLEFT")
 		under:SetPoint("BOTTOMRIGHT")
-		head.text = head:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		head.text = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		head.text:SetPoint("LEFT", 22, 0)
 		zoneWin.hiddenHead = head
 	end
