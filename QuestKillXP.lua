@@ -1911,10 +1911,14 @@ local function MakeOptions()
 	local shiftCb = Check(sortCb, "Tracker: room for the \"In progress\" row (moves ready quests down)",
 		function() return not DB.noReadyShift end,
 		function(v) DB.noReadyShift = not v; UpdateTrackerXP() end)
+	-- The user's experiment: the game's own tracker, ours only under the mouse.
+	local hoverCb = Check(shiftCb, "Tracker: our look only under the mouse",
+		function() return not DB.trackerAlways end,
+		function(v) DB.trackerAlways = not v; UpdateTrackerXP() end)
 
 	local reset = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
 	reset:SetSize(120, 22)
-	reset:SetPoint("TOPLEFT", shiftCb, "BOTTOMLEFT", 2, -10)
+	reset:SetPoint("TOPLEFT", hoverCb, "BOTTOMLEFT", 2, -10)
 	reset:SetText("Reset position")
 	reset:SetScript("OnClick", function()
 		DB.pos, DB.dmgPos = nil, nil

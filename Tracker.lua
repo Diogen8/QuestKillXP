@@ -73,6 +73,52 @@ local function CollectTexts(frame, out, depth)
 	end
 end
 
+-- Our look on the tracker only under the mouse (user's experiment,
+-- 2026-11-29; option DB.trackerAlways turns it back on for good). Not
+-- hovered: the game's own tracker, nothing of ours on it.
+local trackHover = false
+local trackArea          -- {l, r, t, b} on UIParent: where the mouse counts as over the tracker
+
+-- The sums of the quests the tracker lists, as UpdateTrackerXP counts them,
+-- without drawing anything (the XP bar shows them while the tracker is plain).
+-- Also the bottom of its lines.
+local function SumsOnly(tracker)
+	local ready, pending, n, lowest = 0, 0, 0, nil
+	local quests = {}
+	for q, info in pairs(log) do
+		if type(info.title) == "string" then
+			local xp = QuestRewardXP(q)
+			local watched = true
+			if C_QuestLog and C_QuestLog.GetQuestWatchType then
+				local ok, v = pcall(C_QuestLog.GetQuestWatchType, q)
+				if ok then watched = Plain(v) ~= nil end
+			end
+			if xp and watched then quests[#quests + 1] = { title = info.title, xp = xp, done = info.complete } end
+		end
+	end
+	local texts = {}
+	CollectTexts(tracker, texts, 0)
+	local scale = tracker:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	for _, t in ipairs(texts) do
+		local b = t.fs:GetBottom()
+		if b and (not lowest or b * scale < lowest) then lowest = b * scale end
+		if not t.text:find("^%s*%-") then
+			local bare = t.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+				:gsub("^%s*%[[^%]]*%]%s*", ""):gsub("%s+$", "")
+			local short = bare:gsub("%s*%([^%)]*%)$", "")
+			for _, r in ipairs(quests) do
+				if not r.used and (bare == r.title or short == r.title) then
+					r.used = true
+					n = n + 1
+					if r.done then ready = ready + r.xp else pending = pending + r.xp end
+					break
+				end
+			end
+		end
+	end
+	return n, ready, pending, lowest
+end
+
 -- Room for the "In progress" row (user chose it, option DB.noReadyShift): the
 -- tracker's ready quests one row down. Each ready quest's own frame (block)
 -- gets its anchors moved by SHIFT; a block anchored to another moved one goes
@@ -147,7 +193,8 @@ local function UpdateTrackerXP()
 	local titleX                -- where the quest titles start
 	local gapTop, gapBot        -- the free space between the last quest in progress and the first ready one
 	local readyBlocks = {}      -- frames holding just one ready quest each (to move down)
-	if tracker and tracker:IsVisible() and not DB.noTrackerXP then
+	local custom = DB.trackerAlways or trackHover
+	if tracker and tracker:IsVisible() and not DB.noTrackerXP and custom then
 		-- Every quest of the log with XP: green when it can be handed in,
 		-- yellow while not done (the tracker only lists tracked ones).
 		local ready = {}
@@ -732,6 +779,26 @@ local function UpdateTrackerXP()
 	-- the two numbers differed); collapsed or hidden, it counts on its own.
 	local old = ns.trackSums
 	ns.trackSums = n > 0 and { ready = total, pending = pendingTotal } or nil
+	-- Where the mouse counts as over the tracker: our whole block, or (plain)
+	-- the game's lines plus where our column will stand.
+	trackArea = nil
+	if tracker and tracker:IsVisible() and not DB.noTrackerXP then
+		local k = tracker:GetEffectiveScale() / UIParent:GetEffectiveScale()
+		local tl, tr, tt = tracker:GetLeft(), tracker:GetRight(), tracker:GetTop()
+		if tl and tr and tt then
+			tl, tr, tt = tl * k, tr * k, tt * k
+			if n > 0 then
+				local fb = trackTotal and trackTotal.plate and trackTotal.plate:IsShown()
+					and trackTotal.plate:GetBottom() or (lowest or tt) - 10
+				trackArea = { bandL or tl, math.max(bandR or tr, tr), tt, fb }
+			elseif not custom then
+				local m, rdy, pnd, low = SumsOnly(tracker)
+				if m > 0 then ns.trackSums = { ready = rdy, pending = pnd } end
+				local off = trackHolder and trackHolder.lastCol and trackHolder.lastCol[1] or -40
+				trackArea = { tl + math.min(0, off), tr, tt, (low or tt) - 10 }
+			end
+		end
+	end
 	local s = ns.trackSums
 	if (old and old.ready) ~= (s and s.ready) or (old and old.pending) ~= (s and s.pending) then
 		if ns.UpdateKillBar then pcall(ns.UpdateKillBar) end
@@ -814,3 +881,25 @@ end -- do (tracker order)
 
 -- ------------------------------------------------------------ for QuestKillXP.lua
 ns.UpdateTrackerXP, ns.SortTracker = UpdateTrackerXP, SortTracker
+
+-- Mouse over the tracker or not (our look only then): checked 10 times a second.
+do
+	local poll, wait = CreateFrame("Frame"), 0
+	poll:SetScript("OnUpdate", function(_, elapsed)
+		wait = wait + elapsed
+		if wait < 0.1 then return end
+		wait = 0
+		local inside = false
+		if not DB.trackerAlways and trackArea then
+			local x, y = GetCursorPosition()
+			local s = UIParent:GetEffectiveScale()
+			x, y = x / s, y / s
+			local a = trackArea
+			inside = x >= a[1] and x <= a[2] and y <= a[3] and y >= a[4]
+		end
+		if inside ~= trackHover then
+			trackHover = inside
+			pcall(UpdateTrackerXP)
+		end
+	end)
+end
