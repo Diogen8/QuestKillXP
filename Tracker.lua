@@ -374,6 +374,10 @@ local function UpdateTrackerXP()
 		local bands = trackHolder.bands
 		if not bands then
 			bands = CreateFrame("Frame", nil, UIParent)
+			-- The dark backing of the XP column under the whole block: the 10%
+			-- tints alone let the world show through (water: blue, user 2026-11-29).
+			bands.base = bands:CreateTexture(nil, "BACKGROUND", nil, -1)
+			bands.base:SetColorTexture(0.08, 0.06, 0.03, 0.7)
 			bands.todo = bands:CreateTexture(nil, "BACKGROUND")
 			bands.todo:SetColorTexture(1, 0.82, 0.1, 0.1)
 			bands.ready = bands:CreateTexture(nil, "BACKGROUND")
@@ -391,6 +395,7 @@ local function UpdateTrackerXP()
 		end
 		bands.todo:Hide()
 		bands.ready:Hide()
+		if bands.base then bands.base:Hide() end
 		-- The tracker's headers as wide as the whole block (user), from the XP
 		-- column's left edge. Headers: the frames of title texts that have a
 		-- minimize button, top first. bands.hidden: what is at alpha 0, with
@@ -476,6 +481,11 @@ local function UpdateTrackerXP()
 		for obj in pairs(hideNow) do pcall(obj.SetAlpha, obj, 0) end
 		bands.hidden = hideNow
 		if first and lowest then
+			if bands.base then
+				-- From the column's right edge: the column has this backing already.
+				Band(bands.base, first.top + 4, bottom)
+				bands.base:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", colRight, first.top + 4)
+			end
 			if divY then
 				Band(bands.todo, first.top + 4, divY + 4)
 				Band(bands.ready, divY - 4, bottom)
