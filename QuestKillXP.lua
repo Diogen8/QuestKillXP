@@ -1998,6 +1998,17 @@ local function MakeOptions()
 	ns.optionsCategory = cat   -- the intro opens this page
 end
 
+-- /exp: this addon's settings page (user, 2026-11-29); again: closed.
+SLASH_QUESTKILLXPEXP1 = "/exp"
+SlashCmdList.QUESTKILLXPEXP = function()
+	local panel = _G.SettingsPanel
+	if panel and panel:IsShown() then pcall(HideUIPanel, panel) return end
+	local cat = ns.optionsCategory
+	if cat and Settings and Settings.OpenToCategory then
+		pcall(Settings.OpenToCategory, cat.GetID and cat:GetID() or cat)
+	end
+end
+
 -- ------------------------------------------------------------ events
 local pending
 function RefreshSoon()
