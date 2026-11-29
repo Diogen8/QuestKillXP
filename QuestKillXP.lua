@@ -544,11 +544,23 @@ end
 -- XP waiting in the log: `ready` from quests that can be handed in now,
 -- `pending` from tracked quests not done yet.
 local function ReadyXP()
+	-- The tracker's own sums while it lists quests (user: the bar said
+	-- +60,240, the tracker 49,890: Questie tracked quests the game's
+	-- tracker does not show). Tracker.lua sets them.
+	local s = ns.trackSums
+	if s then return s.ready, s.pending end
 	local ready, pending = 0, 0
 	-- Tracked quests only, both colours (user: the bar's green = the
-	-- tracker's "Ready", not every finished quest in the log).
+	-- tracker's "Ready", not every finished quest in the log). The game's
+	-- watch list, as the tracker; Questie's only when the game has none.
 	for q, info in pairs(log) do
-		if Tracked(q, info) then
+		local watched
+		if C_QuestLog and C_QuestLog.GetQuestWatchType then
+			local ok, v = pcall(C_QuestLog.GetQuestWatchType, q)
+			if ok then watched = Plain(v) ~= nil end
+		end
+		if watched == nil then watched = Tracked(q, info) end
+		if watched then
 			local xp = QuestRewardXP(q) or 0
 			if info.complete then ready = ready + xp else pending = pending + xp end
 		end
@@ -1351,6 +1363,7 @@ local function UpdateKillBar()
 	killBar.kills, killBar.max = kills, max
 	killBar:Show()
 end
+ns.UpdateKillBar = UpdateKillBar   -- Tracker.lua: its sums changed
 
 local function MakeKillBar()
 	killBar = CreateFrame("Frame", "QuestKillXPBar", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)

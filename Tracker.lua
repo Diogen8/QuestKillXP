@@ -728,6 +728,14 @@ local function UpdateTrackerXP()
 		if trackTotal.label then trackTotal.label:Hide() end
 		for _, e in ipairs(trackTotal.edges or {}) do e:Hide() end
 	end
+	-- The XP bar shows these same sums while the tracker lists quests (user:
+	-- the two numbers differed); collapsed or hidden, it counts on its own.
+	local old = ns.trackSums
+	ns.trackSums = n > 0 and { ready = total, pending = pendingTotal } or nil
+	local s = ns.trackSums
+	if (old and old.ready) ~= (s and s.ready) or (old and old.pending) ~= (s and s.pending) then
+		if ns.UpdateKillBar then pcall(ns.UpdateKillBar) end
+	end
 	-- Ready quests a row down for the "In progress" row; once moved, all is
 	-- measured again (our labels follow the moved lines).
 	local want = (stripShown and not DB.noReadyShift) and readyBlocks or {}
