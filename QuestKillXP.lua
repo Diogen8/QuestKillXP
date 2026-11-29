@@ -1422,7 +1422,8 @@ local function MakeKillBar()
 	-- bar shows through (alpha 0 still takes the mouse); on hover ours with
 	-- the table.
 	killBar:SetAlpha(0)
-	killBar:SetScript("OnEnter", function(self) self:SetAlpha(1) self.tipAt = 0 StatsTooltip(self) end)
+	-- The table: only on a right-click (user, 2026-11-29), not on hover.
+	killBar:SetScript("OnEnter", function(self) self:SetAlpha(1) end)
 	killBar:SetScript("OnLeave", function(self) self:SetAlpha(0) HideStatsTooltip() end)
 	-- The colour under the cursor is lit in the tooltip: follow the cursor.
 	killBar:SetScript("OnUpdate", function(self, elapsed)
@@ -1434,7 +1435,10 @@ local function MakeKillBar()
 		end
 	end)
 	killBar:SetScript("OnMouseUp", function(_, button)
-		if button == "LeftButton" then ToggleStats() end
+		if button == "LeftButton" then ToggleStats()
+		elseif button == "RightButton" then
+			if tip and tip:IsShown() then HideStatsTooltip() else killBar.tipAt = 0 StatsTooltip(killBar) end
+		end
 	end)
 	killBar:Hide()
 	PlaceKillBar()

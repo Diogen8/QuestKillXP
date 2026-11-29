@@ -141,7 +141,7 @@ local STEPS = {
 		.. Sq(0.3, 1, 0.3) .. "  ready quests: XP when you hand them in\n"
 		.. Sq(1, 0.82, 0.1) .. "  tracked quests not done yet\n"
 		.. Sq(0, 0.39, 0.88) .. "  rested bonus\n\n"
-		.. Gold("Hover") .. " the bar: this table.   " .. Gold("Click") .. ": every zone and level." },
+		.. Gold("Right-click") .. " the bar: this table.   " .. Gold("Click") .. ": every zone and level." },
 	{ title = "Quests for you",
 	  target = function() return Visible(MinimapButton()) end,
 	  text = Gold("Where to quest next?") .. "\n"
