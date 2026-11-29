@@ -696,12 +696,18 @@ local function StatLine(i)
 		quests = FS("RIGHT"), questsPct = FS("RIGHT"),
 		bg = c:CreateTexture(nil, "BACKGROUND"), lines = {} }
 	for k = 1, 5 do l.lines[k] = c:CreateTexture(nil, "BORDER") end
+	-- Section heads fold: a click on the head, "+"/"-" before its name.
+	l.fold = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	l.btn = CreateFrame("Button", nil, c)
+	local hl = l.btn:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetColorTexture(1, 1, 1, 0.08)
 	statLines[i] = l
 	return l
 end
 
 local function HideStatLine(l)
-	for _, f in ipairs({ l.name, l.mobs, l.mobsPct, l.quests, l.questsPct, l.bg }) do f:Hide() end
+	for _, f in ipairs({ l.name, l.mobs, l.mobsPct, l.quests, l.questsPct, l.bg, l.fold, l.btn }) do f:Hide() end
 	for _, t in ipairs(l.lines) do t:Hide() end
 end
 
@@ -711,10 +717,14 @@ local function FillStats()
 	local _, _, curLevel = PlayerXP()
 	local curZone = ZoneName()
 	local rows = {}
-	local function Head(text)
-		rows[#rows + 1] = { head = true, name = text }
+	local folded = type(DB.statFold) == "table" and DB.statFold or {}
+	local skip = false
+	local function Head(text, plain)
+		skip = folded[text] and true or false
+		rows[#rows + 1] = { head = true, name = text, plain = plain, folded = skip }
 	end
 	local function Add(name, t, current)
+		if skip then return end
 		t = t or {}
 		rows[#rows + 1] = { name = name, mobs = t.mobs or 0, quests = t.quests or 0, current = current }
 	end
@@ -739,8 +749,8 @@ local function FillStats()
 	-- What the XP bar's colours are, with this moment's numbers.
 	local legend = BarLegend()
 	if #legend > 0 then
-		rows[#rows + 1] = { head = true, name = "Bar colours", plain = true }
-		for _, e in ipairs(legend) do
+		Head("Bar colours", true)
+		for _, e in ipairs(skip and {} or legend) do
 			rows[#rows + 1] = { legend = true, name = Swatch(e.c[1], e.c[2], e.c[3]) .. " " .. e.text, value = e.value }
 		end
 	end
@@ -790,6 +800,8 @@ local function FillStats()
 		under:Show()
 
 		for _, f in ipairs({ l.name, l.mobs, l.mobsPct, l.quests, l.questsPct }) do f:ClearAllPoints() f:SetText("") end
+		l.fold:Hide()
+		l.btn:Hide()
 		l.name:SetPoint("LEFT", c, "TOPLEFT", X_NAME, cy)
 		l.mobs:SetPoint("RIGHT", c, "TOPLEFT", MOBS, cy)
 		l.mobsPct:SetPoint("RIGHT", c, "TOPLEFT", MOBSP, cy)
@@ -797,6 +809,22 @@ local function FillStats()
 		l.questsPct:SetPoint("RIGHT", c, "TOPLEFT", QUESTSP, cy)
 		l.name:SetWidth(r.legend and (SEP2 - X_NAME - 6) or (SEP1 - X_NAME - 4))
 		if r.head then
+			l.fold:ClearAllPoints()
+			l.fold:SetPoint("LEFT", c, "TOPLEFT", X_NAME, cy)
+			l.fold:SetText(r.folded and "+" or "-")
+			l.fold:Show()
+			l.name:ClearAllPoints()
+			l.name:SetPoint("LEFT", c, "TOPLEFT", X_NAME + 12, cy)
+			l.btn:ClearAllPoints()
+			l.btn:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
+			l.btn:SetSize(RIGHT, h)
+			l.btn.key = r.name
+			l.btn:SetScript("OnClick", function(self)
+				if type(DB.statFold) ~= "table" then DB.statFold = {} end
+				DB.statFold[self.key] = not DB.statFold[self.key] or nil
+				FillStats()
+			end)
+			l.btn:Show()
 			l.name:SetFontObject("GameFontNormal")
 			l.name:SetText(r.name)
 			-- Column heads over the number and its % together.
