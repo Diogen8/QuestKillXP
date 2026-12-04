@@ -9,7 +9,7 @@
 
 -- Wowhead's own section for this server (Forever's custom quest IDs, e.g.
 -- 97985, are not in the Classic one).
-local _, ns = ...   -- ns.uaQuests / uaClass / uaRace: QuestsUA.lua, loaded before this file
+local _, ns = ...
 local URL = "https://www.wowhead.com/forever/quest="
 local WIDTH, HEIGHT = 400, 470
 -- Text column inside the box; the width follows the game's quest log (CopyLogLook).
@@ -57,80 +57,7 @@ local function Fill(text)
 	return text
 end
 
--- ------------------------------------------------------------ Ukrainian
--- UALL Forever's translation (QuestsUA.lua, a copy made by tools/build_ua.py: UALL keeps its own
--- private), shown while UALL Forever is on, as the game's quest log shows it then.
-local function UALLOn()
-	-- Personal (QuestKillXP.lua sets DB.personal at login): off on a new install.
-	local db = _G.QuestKillXPDB
-	if not (type(db) == "table" and type(db.personal) == "table" and db.personal.ua) then return false end
-	local loaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-	return type(ns.uaQuests) == "table" and loaded and loaded("UALLF") and true or false
-end
-
--- First letter upper case, Cyrillic too (the game's string.upper knows no Cyrillic). As UALL's.
-local function UpperFirst(s)
-	if type(s) ~= "string" or s == "" then return s end
-	local b1, b2 = s:byte(1, 2)
-	if b1 < 128 then return s:sub(1, 1):upper() .. s:sub(2) end
-	local u1, u2
-	if b1 == 0xD0 and b2 and b2 >= 0xB0 and b2 <= 0xBF then u1, u2 = 0xD0, b2 - 0x20
-	elseif b1 == 0xD1 and b2 and b2 >= 0x80 and b2 <= 0x8F then u1, u2 = 0xD0, b2 + 0x20
-	elseif b1 == 0xD1 and (b2 == 0x94 or b2 == 0x96 or b2 == 0x97) then u1, u2 = 0xD0, b2 - 0x10
-	elseif b1 == 0xD2 and b2 == 0x91 then u1, u2 = 0xD2, 0x90
-	end
-	if not u1 then return s end
-	return string.char(u1, u2) .. s:sub(3)
-end
-
--- $C / $R: the vocative after ", " and before a stop or at a sentence's start before a comma,
--- capitalised at a sentence's start, else the nominative. UALL's rule (Core.lua ApplyPlayerForm).
-local function PlayerForm(text, token, nom, voc)
-	text = text:gsub("(, )%$" .. token .. "([%.%,%!%?%;%:])", function(pre, post) return pre .. voc .. post end)
-	text = text:gsub("(, )%$" .. token .. "$", function(pre) return pre .. voc end)
-	text = text:gsub("^%$" .. token .. ",", function() return UpperFirst(voc) .. "," end)
-	text = text:gsub("([%.%!%?]%s+)%$" .. token .. ",", function(pre) return pre .. UpperFirst(voc) .. "," end)
-	text = text:gsub("(\n)%$" .. token .. ",", function(pre) return pre .. UpperFirst(voc) .. "," end)
-	text = text:gsub("^%$" .. token, function() return UpperFirst(nom) end)
-	text = text:gsub("([%.%!%?]%s+)%$" .. token, function(pre) return pre .. UpperFirst(nom) end)
-	text = text:gsub("(\n)%$" .. token, function(pre) return pre .. UpperFirst(nom) end)
-	return (text:gsub("%$" .. token, function() return nom end))
-end
-
--- UALL's placeholders filled for this character, as its ns.Localize does.
-local function FillUA(text)
-	if type(text) ~= "string" or not (text:find("%$") or text:find("{class", 1, true)) then return text end
-	local name = UnitName("player") or ""
-	local race, raceFile = UnitRace("player")
-	local raceForms = (ns.uaRace and ns.uaRace[raceFile or ""]) or { race or "", race or "" }
-	local guild = (GetGuildInfo and GetGuildInfo("player")) or ""
-	local female = UnitSex("player") == 3
-	local className, classFile = UnitClass("player")
-	local forms = classFile and ns.uaClass and ns.uaClass[classFile]
-	forms = forms and (female and forms.f or forms.m) or { className or "", className or "" }
-	text = text:gsub("%$GUILD", function() return guild end)
-	text = text:gsub("%$[Pp]%(([^:%)]*):([^%)]*)%)", function(m, f) return female and f or m end)
-	text = text:gsub("%$[Gg]%s*([^:;]*):([^;]*);", function(m, f) return female and f or m end)
-	text = text:gsub("{class:v}", function() return forms[2] end)
-	text = text:gsub("{classv}", function() return forms[2] end)
-	text = text:gsub("{class}", function() return forms[1] end)
-	text = text:gsub("%$[Bb]", "\n")
-	text = text:gsub("%$[Nn]", function() return name end)
-	text = PlayerForm(text, "[Cc]", forms[1], forms[2])
-	return (PlayerForm(text, "[Rr]", raceForms[1], raceForms[2]))
-end
-
--- The Ukrainian field `key` (t, o, d) of quest `id`, filled; nil where UALL has none or is off.
-local function UA(id, key)
-	if not UALLOn() then return nil end
-	local q = ns.uaQuests[id]
-	local text = q and q[key]
-	if type(text) == "string" and text ~= "" then return FillUA(text) end
-end
-
 local function Description(id)
-	local ua = UA(id, "d")
-	if ua then return ua end
 	-- Our own copy (Data/QuestDescriptions.lua): no other addon needed.
 	local own = type(ns.questDesc) == "table" and ns.questDesc[id]
 	if type(own) == "string" and own ~= "" then return Fill(own) end
@@ -140,8 +67,6 @@ local function Description(id)
 end
 
 local function Objectives(id)
-	local ua = UA(id, "o")
-	if ua then return ua end
 	local objectives = Query(id, "objectivesText")
 	if type(objectives) ~= "table" then return end
 	local lines = {}
@@ -487,7 +412,7 @@ end
 
 local function Show(id)
 	if not box then MakeBox() end
-	local name = UA(id, "t") or QuestName(id)
+	local name = QuestName(id)
 	local level = tonumber(Query(id, "questLevel"))
 	box.url = URL .. id
 	box.title:SetText(((level and level > 0) and ("[" .. level .. "] ") or "") .. (name or "Quest"))
@@ -518,8 +443,6 @@ end
 
 -- The "Quests for you" table opens this page when a quest in its list is clicked.
 _G.QuestKillXP_ShowQuest = Show
--- The quest's Ukrainian title (UALL's, while UALL Forever is on), or nil: Spoken_Order's quest tab.
-_G.QuestKillXP_QuestTitleUA = function(id) return UA(tonumber(id), "t") end
 
 -- ------------------------------------------------------------ link only
 -- A "Wowhead" button right of the quest's title on the game's quest pages
