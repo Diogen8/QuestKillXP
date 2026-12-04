@@ -2264,7 +2264,9 @@ do
 		if QuestKillXPGlobal.questieTrackerOff then return end
 		-- _G: "Questie" in this file is our own helper function (line ~202).
 		local Q = _G.Questie
-		local db = type(Q) == "table" and type(Q.db) == "table" and Q.db.profile
+		-- Its real settings (AceDB), not the placeholder it sets before loading them.
+		local db = type(Q) == "table" and type(Q.db) == "table" and type(Q.db.GetCurrentProfile) == "function"
+			and Q.db.profile
 		if type(db) ~= "table" then return end   -- Questie off or not set up: next time
 		db.trackerEnabled = false
 		QuestKillXPGlobal.questieTrackerOff = true
