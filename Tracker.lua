@@ -73,6 +73,24 @@ local function CollectTexts(frame, out, depth)
 	end
 end
 
+-- Only the lines seen inside the tracker's own frame: Questie's list keeps
+-- lines below its bottom edge "shown" (clipped), and their XP stood far
+-- under the list (seen in game 2026-12-04).
+local function CollectSeen(tracker)
+	local out = {}
+	CollectTexts(tracker, out, 0)
+	if tracker ~= _G.Questie_BaseFrame then return out end   -- the game's: as it was
+	local top, bottom = tracker:GetTop(), tracker:GetBottom()
+	if not (top and bottom) then return out end
+	local seen = {}
+	for _, t in ipairs(out) do
+		local s = t.fs:GetEffectiveScale() / tracker:GetEffectiveScale()
+		local ft, fb = t.fs:GetTop(), t.fs:GetBottom()
+		if ft and fb and fb * s >= bottom - 2 and ft * s <= top + 2 then seen[#seen + 1] = t end
+	end
+	return seen
+end
+
 -- Our look on the tracker only under the mouse (user's experiment,
 -- 2026-11-29; option DB.trackerAlways turns it back on for good). Not
 -- hovered: the game's own tracker, nothing of ours on it.
@@ -96,8 +114,7 @@ local function SumsOnly(tracker)
 			if xp and watched then quests[#quests + 1] = { title = info.title, xp = xp, done = info.complete } end
 		end
 	end
-	local texts = {}
-	CollectTexts(tracker, texts, 0)
+	local texts = CollectSeen(tracker)
 	local scale = tracker:GetEffectiveScale() / UIParent:GetEffectiveScale()
 	for _, t in ipairs(texts) do
 		local b = t.fs:GetBottom()
@@ -216,8 +233,7 @@ local function UpdateTrackerXP()
 			end
 		end
 		TrackHolder(tracker)
-		local texts = {}
-		CollectTexts(tracker, texts, 0)
+		local texts = CollectSeen(tracker)
 		local scale = tracker:GetEffectiveScale() / UIParent:GetEffectiveScale()
 		right = (tracker:GetRight() or 0) * scale - 34
 		-- Lines top to bottom; which are quest titles (with their XP).
