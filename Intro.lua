@@ -607,7 +607,8 @@ Show = function(i, dir)
 	if s.big and s.picture then
 		local c = s.picture.crop or { 0, 0, 1024, s.picture[2] * 512 }
 		local aspect = (c[4] - c[2]) / (c[3] - c[1])
-		bigPicW = math.min(UIParent:GetWidth() - 40, (UIParent:GetHeight() - 40 - 170) / aspect)
+		-- Half of that (user, 2026-12-05: the whole screen was too much).
+		bigPicW = math.min(UIParent:GetWidth() - 40, (UIParent:GetHeight() - 40 - 170) / aspect) / 2
 		width = math.max(CARD_W, math.floor(bigPicW + 16))
 	elseif s.big then
 		width = math.max(CARD_W, math.min(UIParent:GetWidth() - 80, 1080))
