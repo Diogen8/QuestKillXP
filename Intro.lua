@@ -228,7 +228,8 @@ local STEPS = {
 		.. "and a Wowhead link (" .. White("Ctrl+C") .. " to copy)." },
 	{ title = "Quest tracker",
 	  target = function()
-		return Visible(_G.ObjectiveTrackerFrame) and { Visible(_G.ObjectiveTrackerFrame),
+		local tr = Visible(_G.Questie_BaseFrame) or Visible(_G.ObjectiveTrackerFrame)
+		return tr and { tr,
 			Visible(_G.QuestKillXPTrackerColumn), Visible(_G.QuestKillXPTrackerColumn2) }
 	  end,
 	  text = Gold("Your quest tracker, sorted") .. "\n"

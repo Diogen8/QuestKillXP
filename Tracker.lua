@@ -181,8 +181,17 @@ local reShift   -- set while UpdateTrackerXP runs again after a shift
 -- end (seen in game: 13 of 398 px), cut off when it is stretched.
 local HEAD_CUT = 0.033
 
+-- The tracker on screen: Questie's own when it is shown (Questie then hides
+-- the game's; seen in game 2026-12-04: our column and totals were gone),
+-- else the game's.
+local function ShownTracker()
+	local q = _G.Questie_BaseFrame
+	if q and q:IsVisible() then return q, true end
+	return _G.ObjectiveTrackerFrame, false
+end
+
 local function UpdateTrackerXP()
-	local tracker = _G.ObjectiveTrackerFrame
+	local tracker, isQuestie = ShownTracker()
 	local n = 0
 	local total, lowest, right = 0, nil, nil
 	local pendingTotal = 0
@@ -252,6 +261,17 @@ local function UpdateTrackerXP()
 			end
 		end
 		local colRight = (textLeft or (tracker:GetLeft() or 0) * scale) - 28
+		if isQuestie then
+			-- Questie: two icons before each title and zone names further
+			-- left; the column left of every line of it.
+			local minLeft = textLeft
+			for _, t in ipairs(rows) do
+				local l = t.fs:GetLeft()
+				if l and (not minLeft or l * scale < minLeft) then minLeft = l * scale end
+			end
+			colRight = math.min((minLeft or textLeft or (tracker:GetLeft() or 0) * scale) - 8,
+				(textLeft or 0) - 48)
+		end
 		titleX = textLeft
 		-- Wanted RIGHT of the quests (user), between the tracker and whatever
 		-- stands right of it. Only when there is room: the game's action bars
@@ -353,7 +373,8 @@ local function UpdateTrackerXP()
 						and (last == i or IsUnder(rows[i + 1].fs, p))
 					if whole then
 						dimNow[p] = true
-						readyBlocks[p] = true
+						-- Questie's lines are its own: never moved.
+						if not isQuestie then readyBlocks[p] = true end
 					else
 						for j = i, last do dimNow[rows[j].fs] = true end
 					end
@@ -615,7 +636,9 @@ local function UpdateTrackerXP()
 		readyDivider.text:SetText("In progress")
 		readyDivider.text:SetTextColor(1, 0.82, 0)
 	end
-	local stripShown = divY ~= nil and colLeft ~= nil and pendingTotal > 0
+	-- Not on Questie's tracker (no room made there: it would cover a line);
+	-- the In progress sum is then on the plate under the list.
+	local stripShown = divY ~= nil and colLeft ~= nil and pendingTotal > 0 and not isQuestie
 	do
 		local d = readyDivider
 		if stripShown then
