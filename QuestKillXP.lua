@@ -2262,7 +2262,9 @@ do
 		self:UnregisterEvent("ADDON_LOADED")
 		QuestKillXPGlobal = type(QuestKillXPGlobal) == "table" and QuestKillXPGlobal or {}
 		if QuestKillXPGlobal.questieTrackerOff then return end
-		local db = Questie and Questie.db and Questie.db.profile
+		-- _G: "Questie" in this file is our own helper function (line ~202).
+		local Q = _G.Questie
+		local db = type(Q) == "table" and type(Q.db) == "table" and Q.db.profile
 		if type(db) ~= "table" then return end   -- Questie off or not set up: next time
 		db.trackerEnabled = false
 		QuestKillXPGlobal.questieTrackerOff = true
