@@ -2248,3 +2248,23 @@ ns.ShowBarTip = function(on)
 		HideStatsTooltip()
 	end
 end
+
+-- ------------------------------------------------------------ Questie's tracker off
+-- The game's own tracker by default (user, 2026-12-04): Questie's "Enable
+-- Tracker" turned off once per account, on our load, before Questie starts
+-- its tracker (after login), so no reload is needed. Turned on again by hand
+-- in Questie's options: left so (QuestKillXPGlobal.questieTrackerOff).
+do
+	local f = CreateFrame("Frame")
+	f:RegisterEvent("ADDON_LOADED")
+	f:SetScript("OnEvent", function(self, _, name)
+		if name ~= "QuestKillXP" then return end
+		self:UnregisterEvent("ADDON_LOADED")
+		QuestKillXPGlobal = type(QuestKillXPGlobal) == "table" and QuestKillXPGlobal or {}
+		if QuestKillXPGlobal.questieTrackerOff then return end
+		local db = Questie and Questie.db and Questie.db.profile
+		if type(db) ~= "table" then return end   -- Questie off or not set up: next time
+		db.trackerEnabled = false
+		QuestKillXPGlobal.questieTrackerOff = true
+	end)
+end
