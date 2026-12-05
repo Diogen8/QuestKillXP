@@ -97,6 +97,39 @@ end
 local trackHover = false
 local trackArea          -- {l, r, t, b} on UIParent: where the mouse counts as over the tracker
 
+-- The quest a tracker title line belongs to, by ID: a translation addon
+-- (Ukrainian titles in the tracker, English in the quest log) left every
+-- title unmatched by name, the XP column empty (user, 2026-12-05). The
+-- game's tracker: the block's own title (block.HeaderText, block.id).
+-- Questie's: a quest line (mode "quest") with its Quest.
+local function TitleQuestID(fs)
+	local okP, p = pcall(fs.GetParent, fs)
+	if not okP or type(p) ~= "table" then return nil end
+	if p.HeaderText == fs and type(p.id) == "number" then return p.id end
+	local q = p.Quest
+	if p.mode == "quest" and type(q) == "table" and type(q.Id) == "number" then return q.Id end
+	return nil
+end
+
+-- The log quest a tracker line stands for: by ID when the line has one,
+-- else by its title text. nil for objective lines and others.
+local function MatchQuest(t, list)
+	if t.text:find("^%s*%-") then return nil end
+	local id = TitleQuestID(t.fs)
+	if id then
+		for _, r in ipairs(list) do
+			if not r.used and r.id == id then return r end
+		end
+	end
+	local bare = t.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+		:gsub("^%s*%[[^%]]*%]%s*", ""):gsub("%s+$", "")
+	local short = bare:gsub("%s*%([^%)]*%)$", "")
+	for _, r in ipairs(list) do
+		if not r.used and (bare == r.title or short == r.title) then return r end
+	end
+	return nil
+end
+
 -- The sums of the quests the tracker lists, as UpdateTrackerXP counts them,
 -- without drawing anything (the XP bar shows them while the tracker is plain).
 -- Also the bottom of its lines.
@@ -111,7 +144,7 @@ local function SumsOnly(tracker)
 				local ok, v = pcall(C_QuestLog.GetQuestWatchType, q)
 				if ok then watched = Plain(v) ~= nil end
 			end
-			if xp and watched then quests[#quests + 1] = { title = info.title, xp = xp, done = info.complete } end
+			if xp and watched then quests[#quests + 1] = { id = q, title = info.title, xp = xp, done = info.complete } end
 		end
 	end
 	local texts = CollectSeen(tracker)
@@ -119,18 +152,11 @@ local function SumsOnly(tracker)
 	for _, t in ipairs(texts) do
 		local b = t.fs:GetBottom()
 		if b and (not lowest or b * scale < lowest) then lowest = b * scale end
-		if not t.text:find("^%s*%-") then
-			local bare = t.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-				:gsub("^%s*%[[^%]]*%]%s*", ""):gsub("%s+$", "")
-			local short = bare:gsub("%s*%([^%)]*%)$", "")
-			for _, r in ipairs(quests) do
-				if not r.used and (bare == r.title or short == r.title) then
-					r.used = true
-					n = n + 1
-					if r.done then ready = ready + r.xp else pending = pending + r.xp end
-					break
-				end
-			end
+		local r = MatchQuest(t, quests)
+		if r then
+			r.used = true
+			n = n + 1
+			if r.done then ready = ready + r.xp else pending = pending + r.xp end
 		end
 	end
 	return n, ready, pending, lowest
@@ -229,7 +255,7 @@ local function UpdateTrackerXP()
 				local xp = QuestRewardXP(q)
 				-- Tracked quests (the game's watch or Questie's, as the XP bar).
 				local watched = not ns.Watched or ns.Watched(q, info)
-				if xp and watched then ready[#ready + 1] = { title = info.title, xp = xp, done = info.complete } end
+				if xp and watched then ready[#ready + 1] = { id = q, title = info.title, xp = xp, done = info.complete } end
 			end
 		end
 		TrackHolder(tracker)
@@ -251,17 +277,10 @@ local function UpdateTrackerXP()
 				-- "[31] " level in front and a " (Elite)" after. A title only
 				-- inside a line no longer counts ("Bring Roon's Kodo Horn to ...
 				-- in Stranglethorn" got a second 1,000 XP, the total doubled).
-				if not t.text:find("^%s*%-") then
-					local bare = t.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-						:gsub("^%s*%[[^%]]*%]%s*", ""):gsub("%s+$", "")
-					local short = bare:gsub("%s*%([^%)]*%)$", "")
-					for _, r in ipairs(ready) do
-						if not r.used and (bare == r.title or short == r.title) then
-							r.used = true
-							t.quest = r
-							break
-						end
-					end
+				local r = MatchQuest(t, ready)
+				if r then
+					r.used = true
+					t.quest = r
 				end
 			end
 		end
