@@ -6,11 +6,8 @@ It shows where your quests are, how much XP they give and how much is left to do
 
 ## Install
 
-1. **Code → Download ZIP**, unpack into `World of Warcraft\_forever_\Interface\AddOns`.
-2. Rename the folder `JohnDezzerAdventurerAssistant-main` to `JohnDezzerAdventurerAssistant` (the game finds the addon by its folder name).
-3. Install **Questie** and **QuestieDB** too. Without them the XP bar still works; zones, map clicks and mob tooltips stay empty.
-
-Had it as `QuestKillXP` before? Delete the old `QuestKillXP` folder. To keep your settings, close the game, then in `World of Warcraft\_forever_\WTF\Account\<account>` rename `SavedVariables\QuestKillXP.lua` and each `<realm>\<character>\SavedVariables\QuestKillXP.lua` to `JohnDezzerAdventurerAssistant.lua`.
+1. Download **[JohnDezzerAdventurerAssistant.zip](https://github.com/johndezzer/JohnDezzerAdventurerAssistant/releases/latest/download/JohnDezzerAdventurerAssistant.zip)** and unpack it into `World of Warcraft\_forever_\Interface\AddOns`.
+2. Install **[Questie](https://www.curseforge.com/wow/addons/questie/download)** and **[QuestieDB](https://www.curseforge.com/wow/addons/questiedb/files/all?page=1&pageSize=20&gameVersionTypeId=88568&showAlphaFiles=hide)** (the top file, marked Forever) the same way. Without them the XP bar still works; zones, map clicks and mob tooltips stay empty.
 
 On the first login a short tour shows every part. Run it again any time: Esc → Options → AddOns → John Dezzer's Adventurer Assistant → **Show intro again**.
 
