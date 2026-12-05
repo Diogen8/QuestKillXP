@@ -453,7 +453,7 @@ function ZoneRowTip(self)
 	local more = #z.quests - n
 	for i = 1, n do
 		local q, r = z.quests[i], TipRow(i)
-		ns.SetQuestMarks(r.elite, r.dungeon, q.id, z.dungeon)
+		if ns.SetQuestMarks then ns.SetQuestMarks(r.elite, r.dungeon, q.id, z.dungeon) end
 		r.text:SetText(LevelHex(q.level, q.id) .. "[" .. q.level .. "] " .. q.name .. "|r")
 		r.log:SetText(q.taken and "in log" or "")
 		r.band:SetShown(q.taken and true or false)
@@ -635,7 +635,7 @@ function FillZoneQuests(z)
 					b:ClearAllPoints()
 					b:SetPoint("TOPLEFT", p.content, "TOPLEFT", 0, -y)
 					b:SetPoint("TOPRIGHT", p.content, "TOPRIGHT", 0, -y)
-					ns.SetQuestMarks(b.elite, b.dungeon, q.id, z.dungeon)
+					if ns.SetQuestMarks then ns.SetQuestMarks(b.elite, b.dungeon, q.id, z.dungeon) end
 					b.text:SetText(LevelHex(q.level, q.id) .. "[" .. q.level .. "] " .. q.name .. "|r")
 					b.log:SetText(q.taken and "in log" or "")
 					b.check:SetChecked(not off[q.id])
