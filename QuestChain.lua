@@ -488,8 +488,8 @@ local function Fill(q, inDungeonList)
 		if area then
 			panel.info:SetText("Dungeon quest: " .. DungeonName(zdb, area))
 		else
-			panel.info:SetText(("The chain leads to %s: %d %s on"):format(DungeonName(zdb, lead.area),
-				lead.steps, lead.steps == 1 and "quest" or "quests"))
+			-- Short (user: the quest count and the step line were slop; the rows say it).
+			panel.info:SetText("Leads to " .. DungeonName(zdb, lead.area))
 		end
 		panel.info:Show()
 		y = y + math.max(12, panel.info:GetStringHeight()) + 6
@@ -498,15 +498,7 @@ local function Fill(q, inDungeonList)
 		panel.info:Hide()
 	end
 	local n = rows and #rows or 0
-	if rows then
-		panel.stepText:ClearAllPoints()
-		panel.stepText:SetPoint("TOPLEFT", 10, -y)
-		panel.stepText:SetText(("Quest chain: step %d of %d  (%d quests)"):format(step, total, n))
-		panel.stepText:Show()
-		y = y + 16
-	else
-		panel.stepText:Hide()
-	end
+	panel.stepText:Hide()
 	for i = 1, n do
 		local x = rows[i].id
 		local r = Row(i)
