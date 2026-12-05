@@ -51,7 +51,7 @@ end
 -- As text for a tooltip line; a blank of the same width for none.
 local function MarkText(kind)
 	if kind == "elite" then return "|T" .. ELITE_SKULL .. ":12:12:0:0|t" end
-	if kind == "leads" and HasEye() then return "|T" .. LEADS_EYE .. ":13:13:0:0:512:256:0:64:0:64|t" end
+	if kind == "leads" and HasEye() then return "|T" .. LEADS_EYE .. ":14:14:0:0:512:256:13:51:13:51|t" end
 	if kind == "dungeon" or kind == "leads" then
 		local c = kind == "leads" and math.floor(255 * LEADS_SHADE) or 255
 		if HasDungeonAtlas() then return ("|A:%s:13:13:0:0:%d:%d:%d|a"):format(DUNGEON_ATLAS, c, c, c) end
@@ -317,7 +317,7 @@ local function SetMark(tex, kind)
 	tex:SetTexCoord(0, 1, 0, 1)
 	if kind == "leads" and HasEye() then
 		tex:SetTexture(LEADS_EYE)
-		tex:SetTexCoord(0, 0.125, 0, 0.25)
+		tex:SetTexCoord(13 / 512, 51 / 512, 13 / 256, 51 / 256)   -- the eye without the empty margin of its 64x64 frame (user: half the skull's size)
 		tex:SetVertexColor(1, 1, 1)
 		if tex.SetDesaturated then tex:SetDesaturated(false) end
 		if tex.SetBlendMode then tex:SetBlendMode("BLEND") end
