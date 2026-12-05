@@ -1,0 +1,23 @@
+<svg width="400" height="400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+<defs>
+ <radialGradient id="abg" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="#3d2716"/><stop offset="1" stop-color="#0c0704"/></radialGradient>
+ <linearGradient id="agold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2b8"/><stop offset=".45" stop-color="#e6b04a"/><stop offset="1" stop-color="#8c5a16"/></linearGradient>
+ <linearGradient id="aleather" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a4424"/><stop offset="1" stop-color="#341a0b"/></linearGradient>
+ <clipPath id="ashield"><path d="M200 42 L328 82 L328 196 C328 286 270 336 200 366 C130 336 72 286 72 196 L72 82 Z"/></clipPath>
+</defs>
+<rect width="400" height="400" fill="url(#abg)"/>
+<path d="M200 42 L328 82 L328 196 C328 286 270 336 200 366 C130 336 72 286 72 196 L72 82 Z" fill="url(#aleather)"/>
+<g clip-path="url(#ashield)">
+ <rect x="60" y="96" width="58" height="26" fill="#9a2fc8"/><rect x="118" y="96" width="56" height="26" fill="#ea7a1e"/>
+ <rect x="174" y="96" width="54" height="26" fill="#45c346"/><rect x="228" y="96" width="54" height="26" fill="#efc62a"/>
+ <rect x="282" y="96" width="60" height="26" fill="#3478e0"/>
+ <rect x="60" y="94" width="290" height="3" fill="#1d0e05"/><rect x="60" y="122" width="290" height="3" fill="#1d0e05"/>
+</g>
+<path d="M200 42 L328 82 L328 196 C328 286 270 336 200 366 C130 336 72 286 72 196 L72 82 Z" fill="none" stroke="url(#agold)" stroke-width="10" stroke-linejoin="round"/>
+<path d="M200 58 L314 93 L314 196 C314 276 262 322 200 349 C138 322 86 276 86 196 L86 93 Z" fill="none" stroke="#1d0e05" stroke-width="3" opacity=".7"/>
+<text x="200" y="262" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="bold" font-size="132" fill="url(#agold)" stroke="#1d0e05" stroke-width="6" paint-order="stroke" letter-spacing="-4">JD</text>
+<path d="M14 294 L66 286 L66 332 L14 340 L32 316 Z" fill="#5e1010" stroke="url(#agold)" stroke-width="3"/>
+<path d="M386 294 L334 286 L334 332 L386 340 L368 316 Z" fill="#5e1010" stroke="url(#agold)" stroke-width="3"/>
+<path d="M52 282 Q200 262 348 282 L348 328 Q200 308 52 328 Z" fill="#8e1c1c" stroke="url(#agold)" stroke-width="4"/>
+<text x="200" y="305" text-anchor="middle" font-family="Georgia, serif" font-weight="bold" font-size="16.5" fill="#ffe7a4" letter-spacing="1">ADVENTURER ASSISTANT</text>
+</svg>
