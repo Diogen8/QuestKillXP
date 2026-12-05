@@ -342,9 +342,9 @@ local function PlaceGrip(show, area)
 		return
 	end
 	if not grip then MakeGrip() end
-	local f = _G.ObjectiveTrackerFrame
-	grip:SetFrameStrata(f and f:GetFrameStrata() or "MEDIUM")
-	grip:SetFrameLevel((f and f:GetFrameLevel() or 0) + 20)
+	-- Above other windows that may cover the tracker's bottom (a damage
+	-- meter stood over the grip, seen in game 2026-12-05).
+	grip:SetFrameStrata("DIALOG")
 	grip:ClearAllPoints()
 	grip:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", area[2] - 2, area[4] + 2)
 	grip:Show()
