@@ -22,8 +22,23 @@ local ELITE_SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
 local DUNGEON_ATLAS = "Dungeon"
 local DUNGEON_FALLBACK = "Interface\\Icons\\INV_Misc_Rune_01"
 local BLANK = "Interface\\AddOns\\JohnDezzerAdventurerAssistant\\Media\\Blank"
-local LEADS_SHADE = 0.7      -- the dim sign: the dungeon is further down the chain
+local LEADS_SHADE = 0.7      -- the dim sign (no eye file only): the dungeon is further down the chain
 local LEADS_GREY = 1         -- the same sign grey (desaturated) on a texture: 0.45 and grey was near invisible (user)
+-- The chain leads to a dungeon: the game's Looking-for-Group eye, its first
+-- frame of 8x4 (user: the grey sign was hard to see, "a mini eye instead").
+local LEADS_EYE = "Interface\\LFGFrame\\LFG-Eye"
+
+local hasEye
+local function HasEye()
+	if hasEye == nil then
+		hasEye = true
+		if GetFileIDFromPath then
+			local ok, id = pcall(GetFileIDFromPath, LEADS_EYE)
+			hasEye = ok and id ~= nil
+		end
+	end
+	return hasEye
+end
 
 local hasAtlas
 local function HasDungeonAtlas()
@@ -36,6 +51,7 @@ end
 -- As text for a tooltip line; a blank of the same width for none.
 local function MarkText(kind)
 	if kind == "elite" then return "|T" .. ELITE_SKULL .. ":12:12:0:0|t" end
+	if kind == "leads" and HasEye() then return "|T" .. LEADS_EYE .. ":13:13:0:0:512:256:0:64:0:64|t" end
 	if kind == "dungeon" or kind == "leads" then
 		local c = kind == "leads" and math.floor(255 * LEADS_SHADE) or 255
 		if HasDungeonAtlas() then return ("|A:%s:13:13:0:0:%d:%d:%d|a"):format(DUNGEON_ATLAS, c, c, c) end
@@ -44,7 +60,6 @@ local function MarkText(kind)
 	return "|T" .. BLANK .. ":12:12:0:0|t"
 end
 local ICON_LOG = "Interface\\GossipFrame\\ActiveQuestIcon"
-local ICON_TODO = "Interface\\GossipFrame\\AvailableQuestIcon"
 
 -- Alterac Valley, Warsong Gulch, Arathi Basin, Eye of the Storm,
 -- Strand of the Ancients, Isle of Conquest: Questie counts them as dungeons.
@@ -300,6 +315,15 @@ local function SetMark(tex, kind)
 		return
 	end
 	tex:SetTexCoord(0, 1, 0, 1)
+	if kind == "leads" and HasEye() then
+		tex:SetTexture(LEADS_EYE)
+		tex:SetTexCoord(0, 0.125, 0, 0.25)
+		tex:SetVertexColor(1, 1, 1)
+		if tex.SetDesaturated then tex:SetDesaturated(false) end
+		if tex.SetBlendMode then tex:SetBlendMode("BLEND") end
+		tex:Show()
+		return
+	end
 	if kind == "elite" then
 		tex:SetTexture(ELITE_SKULL)
 	elseif not (HasDungeonAtlas() and tex.SetAtlas and ns.Try(tex.SetAtlas, tex, DUNGEON_ATLAS, false) ~= false) then
@@ -499,10 +523,8 @@ local function Fill(q, inDungeonList)
 			r.status:SetDesaturated(false)
 			r.status:SetVertexColor(1, 1, 1)
 		else
-			r.status:Show()
-			r.status:SetTexture(ICON_TODO)
-			r.status:SetDesaturated(true)
-			r.status:SetVertexColor(0.6, 0.6, 0.6)
+			-- Not taken yet: no icon (user: a grey "!" on every row said nothing).
+			r.status:Hide()
 		end
 		SetMark(r.elite, Elite(qdb, x) and "elite" or nil)
 		SetMark(r.dungeon, Direct(qdb, zdb, x) and "dungeon" or nil)
