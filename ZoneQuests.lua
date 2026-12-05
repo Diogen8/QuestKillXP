@@ -223,12 +223,49 @@ local function CollectQuestZones()
 	return zones, dungeons
 end
 
+-- Row backgrounds in the game tooltip, the quest tracker's bands (user: as in
+-- the chain panel): yellow for a quest in your log. Cleared with the tooltip.
+local tipBands = {}
+local function ClearTipBands()
+	for _, t in ipairs(tipBands) do t:Hide() end
+end
+local function TipBand(n, r, g, b, a)
+	local left = _G["GameTooltipTextLeft" .. n]
+	if not left then return end
+	local i = 1
+	while tipBands[i] and tipBands[i]:IsShown() do i = i + 1 end
+	local t = tipBands[i]
+	if not t then
+		-- On a frame of their own just above the tooltip: the tooltip's own
+		-- background (NineSlice, a child frame) would cover its textures. A faint tint.
+		if not tipBands.holder then
+			tipBands.holder = CreateFrame("Frame", nil, GameTooltip)
+			tipBands.holder:SetAllPoints()
+			tipBands.holder:EnableMouse(false)
+		end
+		t = tipBands.holder:CreateTexture(nil, "ARTWORK")
+		tipBands[i] = t
+		if i == 1 then
+			GameTooltip:HookScript("OnHide", ClearTipBands)
+			if GameTooltip:HasScript("OnTooltipCleared") then GameTooltip:HookScript("OnTooltipCleared", ClearTipBands) end
+		end
+	end
+	tipBands.holder:SetFrameLevel(GameTooltip:GetFrameLevel() + 2)
+	t:ClearAllPoints()
+	t:SetPoint("TOPLEFT", left, "TOPLEFT", -3, 1)
+	t:SetPoint("BOTTOM", left, "BOTTOM", 0, -1)
+	t:SetPoint("RIGHT", GameTooltip, "RIGHT", -5, 0)
+	t:SetColorTexture(r, g, b, a)
+	t:Show()
+end
+
 local function ZoneRowTip(self)
 	local z = self.zone
 	if not z then return end
 	-- The clickable quest list is open beside the table: no tooltip over it.
 	if zoneWin and zoneWin.quests and zoneWin.quests:IsShown() then return end
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	ClearTipBands()
 	GameTooltip:AddLine(z.name)
 	GameTooltip:AddLine("Click: quest list with details   Right-click: map", 0.5, 0.8, 1)
 	local shown = 0
@@ -240,6 +277,7 @@ local function ZoneRowTip(self)
 		end
 		GameTooltip:AddDoubleLine(ns.QuestMark(q.id, z.dungeon) .. LevelHex(q.level, q.id) .. "[" .. q.level .. "] " .. q.name .. "|r",
 			q.taken and "in log" or "", 1, 1, 1, 0.6, 0.6, 0.6)
+		if q.taken then TipBand(GameTooltip:NumLines(), 1, 0.82, 0.1, 0.12) end
 	end
 	GameTooltip:Show()
 end
