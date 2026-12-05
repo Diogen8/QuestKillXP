@@ -23,6 +23,7 @@ local DUNGEON_ATLAS = "Dungeon"
 local DUNGEON_FALLBACK = "Interface\\Icons\\INV_Misc_Rune_01"
 local BLANK = "Interface\\AddOns\\JohnDezzerAdventurerAssistant\\Media\\Blank"
 local LEADS_SHADE = 0.45     -- the dim sign: the dungeon is further down the chain
+local LEADS_GREY = 0.9       -- the same sign grey (desaturated) on a texture: 0.45 and grey was near invisible (user)
 
 local hasAtlas
 local function HasDungeonAtlas()
@@ -42,7 +43,6 @@ local function MarkText(kind)
 	end
 	return "|T" .. BLANK .. ":12:12:0:0|t"
 end
-local ICON_DONE = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local ICON_LOG = "Interface\\GossipFrame\\ActiveQuestIcon"
 local ICON_TODO = "Interface\\GossipFrame\\AvailableQuestIcon"
 
@@ -306,7 +306,7 @@ local function SetMark(tex, kind)
 		tex:SetTexture(DUNGEON_FALLBACK)
 		tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	end
-	local s = kind == "leads" and LEADS_SHADE or 1
+	local s = kind == "leads" and LEADS_GREY or 1
 	tex:SetVertexColor(s, s, s)
 	if tex.SetDesaturated then tex:SetDesaturated(kind == "leads") end
 	tex:Show()
@@ -317,6 +317,11 @@ local function Row(i)
 	if r then return r end
 	r = CreateFrame("Button", nil, panel.content)
 	r:SetHeight(ROW_H)
+	-- Row background, the quest tracker's bands (user): green done, yellow the
+	-- hovered quest. No border: it looked like a "Г".
+	r.band = r:CreateTexture(nil, "BACKGROUND")
+	r.band:SetPoint("TOPLEFT", 16, 0)
+	r.band:SetPoint("BOTTOMRIGHT")
 	r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 	r.step = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	r.step:SetPoint("LEFT", 0, 0)
@@ -414,19 +419,6 @@ local function MakePanel()
 	panel.content:SetSize(PANEL_W - 20, 10)
 	scroll:SetScrollChild(panel.content)
 	panel.rows = {}
-	-- A thin gold frame round the hovered quest's row.
-	local box = CreateFrame("Frame", nil, panel.content)
-	local function Edge()
-		local t = box:CreateTexture(nil, "OVERLAY")
-		t:SetColorTexture(1, 0.82, 0, 0.9)
-		return t
-	end
-	local top, bottom, left, right = Edge(), Edge(), Edge(), Edge()
-	top:SetPoint("TOPLEFT"); top:SetPoint("TOPRIGHT"); top:SetHeight(1)
-	bottom:SetPoint("BOTTOMLEFT"); bottom:SetPoint("BOTTOMRIGHT"); bottom:SetHeight(1)
-	left:SetPoint("TOPLEFT"); left:SetPoint("BOTTOMLEFT"); left:SetWidth(1)
-	right:SetPoint("TOPRIGHT"); right:SetPoint("BOTTOMRIGHT"); right:SetWidth(1)
-	panel.box = box
 	panel:SetScript("OnUpdate", function(self, elapsed)
 		-- Forever has no global MouseIsOver: it failed every frame, so the
 		-- panel stuck on the first quest and the game warned of many errors.
@@ -487,15 +479,24 @@ local function Fill(q, inDungeonList)
 		r:SetPoint("TOPRIGHT", panel.content, "TOPRIGHT", 0, -(i - 1) * ROW_H)
 		r.step:SetText(rows[i].step .. ".")
 		local done = Done(x)
+		if i == cur then
+			r.band:SetColorTexture(1, 0.82, 0.1, 0.12)
+			r.band:Show()
+		elseif done then
+			r.band:SetColorTexture(0.3, 1, 0.3, 0.14)
+			r.band:Show()
+		else
+			r.band:Hide()
+		end
 		if done then
-			r.status:SetTexture(ICON_DONE)
-			r.status:SetDesaturated(false)
-			r.status:SetVertexColor(1, 1, 1)
+			r.status:Hide()
 		elseif InLog(x) then
+			r.status:Show()
 			r.status:SetTexture(ICON_LOG)
 			r.status:SetDesaturated(false)
 			r.status:SetVertexColor(1, 1, 1)
 		else
+			r.status:Show()
 			r.status:SetTexture(ICON_TODO)
 			r.status:SetDesaturated(true)
 			r.status:SetVertexColor(0.6, 0.6, 0.6)
@@ -503,19 +504,11 @@ local function Fill(q, inDungeonList)
 		SetMark(r.elite, Elite(qdb, x) and "elite" or nil)
 		SetMark(r.dungeon, Direct(qdb, zdb, x) and "dungeon" or nil)
 		local lvl = Level(qdb, x)
-		local colour = done and "|cff808080" or (lvl and ns.LevelHex and ns.LevelHex(lvl, x)) or "|cffffffff"
+		local colour = done and "|cff70a070" or (lvl and ns.LevelHex and ns.LevelHex(lvl, x)) or "|cffffffff"
 		r.text:SetText(colour .. "[" .. (lvl or "?") .. "] " .. (Field(qdb, x, "name") or ("Quest " .. x)) .. "|r")
 		r:Show()
 	end
 	for i = n + 1, #panel.rows do panel.rows[i]:Hide() end
-	if cur then
-		panel.box:ClearAllPoints()
-		panel.box:SetPoint("TOPLEFT", panel.rows[cur], "TOPLEFT", 16, 1)
-		panel.box:SetPoint("BOTTOMRIGHT", panel.rows[cur], "BOTTOMRIGHT", 1, -1)
-		panel.box:Show()
-	else
-		panel.box:Hide()
-	end
 	-- Every quest of the chain; more than MAX_ROWS scroll (the hovered one in view).
 	local shown = math.min(n, MAX_ROWS)
 	local fits = n <= MAX_ROWS
