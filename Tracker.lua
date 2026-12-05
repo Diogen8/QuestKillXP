@@ -251,9 +251,19 @@ local MIN_H = 120
 -- 2026-12-05: editModeHeight 800 changed nothing), so the frame's height
 -- is set here; a new height lays the tracker out again (OnSizeChanged).
 -- After the game's own UpdateHeight ours is put back (hook below).
+-- In combat the frame can be sized only while it is not protected (no
+-- protected frame tied to it): else the game blocks the call. The game
+-- stretches the tracker in combat too (ManageFramePositions → UpdateHeight,
+-- seen in game 2026-12-05), so the hook below must work there when it can.
+local function CanSize(f)
+	if not (InCombatLockdown and InCombatLockdown()) then return true end
+	local ok, prot = pcall(f.IsProtected, f)
+	return ok and not prot
+end
+
 local function ApplyTrackerHeight(h)
 	local f = _G.ObjectiveTrackerFrame
-	if not f or (InCombatLockdown and InCombatLockdown()) then return false end
+	if not f or not CanSize(f) then return false end
 	if h then
 		pcall(f.SetHeight, f, h)
 	elseif f.UpdateHeight then
@@ -267,7 +277,7 @@ do
 	if f and f.UpdateHeight and hooksecurefunc then
 		hooksecurefunc(f, "UpdateHeight", function(self)
 			local h = DB.trackerHeight
-			if h and not (InCombatLockdown and InCombatLockdown()) then pcall(self.SetHeight, self, h) end
+			if h and CanSize(self) then pcall(self.SetHeight, self, h) end
 		end)
 	end
 end
