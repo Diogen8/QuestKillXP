@@ -1327,3 +1327,52 @@ end
 ns.ZoneFrames = function()
 	return zoneWin, zoneWin and zoneWin.quests, zoneWin and zoneWin.settings
 end
+-- For the intro: the Zones tab (the one with the elite and eye columns).
+ns.ShowZonesTab = function()
+	if zoneWin and DB.zoneTab == "dungeons" then
+		DB.zoneTab = "zones"
+		FillZones()
+	end
+end
+-- For the intro: the hover preview of the first zone's quests, held open
+-- (no mouse over the row, so no OnLeave hides it). Returns the frame.
+ns.ShowZonePreview = function(on)
+	if not on then
+		ZoneTipHide()
+		return
+	end
+	local r = zoneRows[1]
+	if r and r.zone and r:IsShown() then
+		ZoneRowTip(r)
+		return zoneTip and zoneTip:IsShown() and zoneTip or nil
+	end
+end
+-- For the intro: a zone's quest list with one quest's chain panel beside it.
+-- A quest whose chain leads to a dungeon first (its panel says so), else any
+-- chain; the first zones of the Zones tab are tried in turn.
+ns.ShowFirstChain = function(on)
+	if not on then
+		if ns.TourQuestChain then ns.TourQuestChain(nil) end
+		return
+	end
+	if not (zoneWin and ns.TourQuestChain) then return end
+	zoneWin.quests = zoneWin.quests or MakeZoneQuests()
+	local p = zoneWin.quests
+	for pass = 1, 2 do
+		for i = 1, math.min(#zoneRows, 12) do
+			local r = zoneRows[i]
+			if r and r:IsShown() and r.zone and not r.zone.dungeon then
+				FillZoneQuests(r.zone)
+				for _, b in ipairs(p.lines) do
+					if b:IsShown() and b.quest then
+						local _, kind = ns.QuestMarks(b.quest, false)
+						if (pass == 2 or kind == "leads") and ns.TourQuestChain(b, b.quest, false, p) then
+							return true
+						end
+					end
+				end
+			end
+		end
+	end
+	if ns.ShowFirstZoneQuests then ns.ShowFirstZoneQuests(true) end
+end

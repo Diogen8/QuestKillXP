@@ -390,6 +390,7 @@ local function Over(f)
 end
 
 local function PanelTick(self, elapsed)
+	if self.pinned then return end   -- the intro holds it open
 	if Over(self) then
 		self.away, self.pending = 0, nil
 		return
@@ -623,4 +624,26 @@ end
 
 function ns.HideQuestChain()
 	if panel then panel:Hide() end
+end
+
+-- For the intro: show quest q's chain beside list, held open (no mouse
+-- needed); true if q has a chain. Off: let it go and hide it.
+function ns.TourQuestChain(line, q, inDungeonList, list)
+	if not line then
+		if panel then
+			panel.pinned = nil
+			panel:Hide()
+		end
+		return
+	end
+	if panel then panel.pinned = nil end
+	ns.ShowQuestChain(line, q, inDungeonList, list, true)
+	if panel and panel:IsShown() and panel.quest == q then
+		panel.pinned = true
+		return true
+	end
+end
+
+function ns.ChainFrame()
+	return panel and panel:IsShown() and panel or nil
 end
