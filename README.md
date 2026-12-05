@@ -126,6 +126,13 @@ Esc → Options → AddOns → John Dezzer's Adventurer Assistant:
 - **Show intro again**: this tour. **Screenshot the intro**: the tour with a screenshot of every step.
 - **Needed addons**: whether Questie and QuestieDB are on.
 
+## Mail
+
+Sending cloth or ore to an alt means dragging stacks into the letter one by one, slot after slot. Two shortcuts on the Send Mail tab:
+
+- **Ctrl + left-click** an item in your bags: it goes straight into the first free slot of the letter. No dragging. If the Inbox tab is open, it switches to Send Mail.
+- **Max** (under the attachments, next to "Send Money"): put one stack in, press Max, and every other stack of the same item follows until the slots are full. Bound items are skipped.
+
 ## Requirements
 
 - WoW Forever.
