@@ -51,7 +51,8 @@ end
 -- As text for a tooltip line; a blank of the same width for none.
 local function MarkText(kind)
 	if kind == "elite" then return "|T" .. ELITE_SKULL .. ":12:12:0:0|t" end
-	if kind == "leads" and HasEye() then return "|T" .. LEADS_EYE .. ":12:12:0:0:512:256:13:51:13:51|t" end
+	-- One sign for both, the eye: a dungeon quest and a quest whose chain leads to one (user: "the eye everywhere").
+	if (kind == "leads" or kind == "dungeon") and HasEye() then return "|T" .. LEADS_EYE .. ":12:12:0:0:512:256:13:51:13:51|t" end
 	if kind == "dungeon" or kind == "leads" then
 		local c = kind == "leads" and math.floor(255 * LEADS_SHADE) or 255
 		-- Every mark 12 wide, as the blank: a wider one pushed its quest name right (user).
@@ -319,12 +320,12 @@ local function SetMark(tex, kind)
 	-- The eye as big as the elite skull, 12x12 (user: the same size); the other
 	-- signs keep the size their texture was made with.
 	if not tex.markW then tex.markW, tex.markH = tex:GetSize() end
-	if kind == "leads" and HasEye() then
+	if (kind == "leads" or kind == "dungeon") and HasEye() then
 		tex:SetSize(12, 12)
 	elseif tex.markW and tex.markW > 0 then
 		tex:SetSize(tex.markW, tex.markH)
 	end
-	if kind == "leads" and HasEye() then
+	if (kind == "leads" or kind == "dungeon") and HasEye() then
 		tex:SetTexture(LEADS_EYE)
 		tex:SetTexCoord(13 / 512, 51 / 512, 13 / 256, 51 / 256)   -- the eye without the empty margin of its 64x64 frame (user: half the skull's size)
 		tex:SetVertexColor(1, 1, 1)
