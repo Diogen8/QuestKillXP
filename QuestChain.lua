@@ -51,15 +51,16 @@ end
 -- As text for a tooltip line; a blank of the same width for none.
 local function MarkText(kind)
 	if kind == "elite" then return "|T" .. ELITE_SKULL .. ":12:12:0:0|t" end
-	if kind == "leads" and HasEye() then return "|T" .. LEADS_EYE .. ":13:13:0:0:512:256:0:64:0:64|t" end
+	-- One sign for both, the eye: a dungeon quest and a quest whose chain leads to one (user: "the eye everywhere").
+	if (kind == "leads" or kind == "dungeon") and HasEye() then return "|T" .. LEADS_EYE .. ":12:12:0:0:512:256:13:51:13:51|t" end
 	if kind == "dungeon" or kind == "leads" then
 		local c = kind == "leads" and math.floor(255 * LEADS_SHADE) or 255
-		if HasDungeonAtlas() then return ("|A:%s:13:13:0:0:%d:%d:%d|a"):format(DUNGEON_ATLAS, c, c, c) end
+		-- Every mark 12 wide, as the blank: a wider one pushed its quest name right (user).
+		if HasDungeonAtlas() then return ("|A:%s:12:12:0:0:%d:%d:%d|a"):format(DUNGEON_ATLAS, c, c, c) end
 		return ("|T%s:12:12:0:0:64:64:5:59:5:59:%d:%d:%d|t"):format(DUNGEON_FALLBACK, c, c, c)
 	end
 	return "|T" .. BLANK .. ":12:12:0:0|t"
 end
-local ICON_LOG = "Interface\\GossipFrame\\ActiveQuestIcon"
 
 -- Alterac Valley, Warsong Gulch, Arathi Basin, Eye of the Storm,
 -- Strand of the Ancients, Isle of Conquest: Questie counts them as dungeons.
@@ -304,7 +305,7 @@ local function Report(err)
 end
 
 -- ------------------------------------------------------------ the panel
-local PANEL_W, ROW_H, MAX_ROWS = 360, 16, 30
+local PANEL_W, ROW_H, MAX_ROWS = 360, ns.ROW_H or 20, 30   -- rows as tall as the zone table's (user)
 local HIDE_AFTER, SWITCH_AFTER = 0.4, 0.15
 local panel
 
@@ -315,9 +316,11 @@ local function SetMark(tex, kind)
 		return
 	end
 	tex:SetTexCoord(0, 1, 0, 1)
-	if kind == "leads" and HasEye() then
+	-- Every sign fills the texture its row made, the row's full height (user:
+	-- the icons as tall as the row, the eye the same size as the skull).
+	if (kind == "leads" or kind == "dungeon") and HasEye() then
 		tex:SetTexture(LEADS_EYE)
-		tex:SetTexCoord(0, 0.125, 0, 0.25)
+		tex:SetTexCoord(13 / 512, 51 / 512, 13 / 256, 51 / 256)   -- the eye without the empty margin of its 64x64 frame (user: half the skull's size)
 		tex:SetVertexColor(1, 1, 1)
 		if tex.SetDesaturated then tex:SetDesaturated(false) end
 		if tex.SetBlendMode then tex:SetBlendMode("BLEND") end
@@ -346,26 +349,29 @@ local function Row(i)
 	r:SetHeight(ROW_H)
 	-- Row background, the quest tracker's bands (user): green done, yellow the
 	-- hovered quest. No border: it looked like a "Г".
-	r.band = r:CreateTexture(nil, "BACKGROUND")
-	r.band:SetPoint("TOPLEFT", 16, 0)
-	r.band:SetPoint("BOTTOMRIGHT")
+	r.band = r:CreateTexture(nil, "BACKGROUND", nil, 1)
+	r.band:SetAllPoints(r)
+	-- The zone table's lines and stripes (ZoneQuests.lua), as tall rows (user).
+	if ns.RowGrid then ns.RowGrid(r) end
 	r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 	r.step = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	r.step:SetPoint("LEFT", 0, 0)
 	r.step:SetWidth(20)
 	r.step:SetJustifyH("RIGHT")
-	r.status = r:CreateTexture(nil, "ARTWORK")
-	r.status:SetSize(12, 12)
-	r.status:SetPoint("LEFT", 24, 0)
 	r.elite = r:CreateTexture(nil, "ARTWORK")
-	r.elite:SetSize(12, 12)
-	r.elite:SetPoint("LEFT", 38, 0)
+	r.elite:SetSize(ROW_H, ROW_H)
+	r.elite:SetPoint("LEFT", 24, 0)
 	r.dungeon = r:CreateTexture(nil, "ARTWORK")
-	r.dungeon:SetSize(13, 13)
-	r.dungeon:SetPoint("LEFT", 52, 0)
+	r.dungeon:SetSize(ROW_H, ROW_H)
+	r.dungeon:SetPoint("LEFT", 44, 0)
 	r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	r.text:SetPoint("LEFT", 68, 0)
-	r.text:SetPoint("RIGHT", -2, 0)
+	r.text:SetPoint("LEFT", 66, 0)
+	r.text:SetPoint("RIGHT", -44, 0)
+	-- In your log: the words, as in the zone's quest list (user: the yellow
+	-- "?" read as "ready to turn in", the tracker's meaning).
+	r.log = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.log:SetPoint("RIGHT", -4, 0)
+	r.log:SetTextColor(0.75, 0.75, 0.75)
 	r.text:SetJustifyH("LEFT")
 	r.text:SetWordWrap(false)
 	r:SetScript("OnClick", function(self)
@@ -478,8 +484,8 @@ local function Fill(q, inDungeonList)
 		if area then
 			panel.info:SetText("Dungeon quest: " .. DungeonName(zdb, area))
 		else
-			panel.info:SetText(("The chain leads to %s: %d %s on"):format(DungeonName(zdb, lead.area),
-				lead.steps, lead.steps == 1 and "quest" or "quests"))
+			-- Short (user: the quest count and the step line were slop; the rows say it).
+			panel.info:SetText("Leads to " .. DungeonName(zdb, lead.area))
 		end
 		panel.info:Show()
 		y = y + math.max(12, panel.info:GetStringHeight()) + 6
@@ -488,15 +494,7 @@ local function Fill(q, inDungeonList)
 		panel.info:Hide()
 	end
 	local n = rows and #rows or 0
-	if rows then
-		panel.stepText:ClearAllPoints()
-		panel.stepText:SetPoint("TOPLEFT", 10, -y)
-		panel.stepText:SetText(("Quest chain: step %d of %d  (%d quests)"):format(step, total, n))
-		panel.stepText:Show()
-		y = y + 16
-	else
-		panel.stepText:Hide()
-	end
+	panel.stepText:Hide()
 	for i = 1, n do
 		local x = rows[i].id
 		local r = Row(i)
@@ -515,22 +513,13 @@ local function Fill(q, inDungeonList)
 		else
 			r.band:Hide()
 		end
-		if done then
-			r.status:Hide()
-		elseif InLog(x) then
-			r.status:Show()
-			r.status:SetTexture(ICON_LOG)
-			r.status:SetDesaturated(false)
-			r.status:SetVertexColor(1, 1, 1)
-		else
-			-- Not taken yet: no icon (user: a grey "!" on every row said nothing).
-			r.status:Hide()
-		end
+		r.log:SetText((not done and InLog(x)) and "in log" or "")
 		SetMark(r.elite, Elite(qdb, x) and "elite" or nil)
 		SetMark(r.dungeon, Direct(qdb, zdb, x) and "dungeon" or nil)
 		local lvl = Level(qdb, x)
 		local colour = done and "|cff70a070" or (lvl and ns.LevelHex and ns.LevelHex(lvl, x)) or "|cffffffff"
 		r.text:SetText(colour .. "[" .. (lvl or "?") .. "] " .. (Field(qdb, x, "name") or ("Quest " .. x)) .. "|r")
+		if r.stripe then r.stripe:SetShown(i % 2 == 0) end
 		r:Show()
 	end
 	for i = n + 1, #panel.rows do panel.rows[i]:Hide() end
@@ -570,6 +559,28 @@ function ns.QuestMarks(q, inDungeonList)
 		return false, nil
 	end
 	return elite, dungeon
+end
+
+-- For the zone table's count columns: elite (true/false), has the eye
+-- (true/false): a dungeon quest or one whose chain leads to one, as the
+-- lists show it (user: the eye column was empty next to quests with eyes).
+function ns.QuestFlags(q, inDungeonList)
+	local ok, elite, dungeon = pcall(function()
+		local e, kind = Kinds(q, inDungeonList)   -- Dungeons tab: no eyes there, so none counted
+		return e, kind ~= nil
+	end)
+	if not ok then
+		Report(elite)
+		return false, false
+	end
+	return elite, dungeon
+end
+
+-- A sign alone as text ("elite", "dungeon"): the zone table's column heads.
+function ns.MarkIcon(kind, size)
+	local t = MarkText(kind)
+	if size then t = t:gsub(":1[23]:1[23]:", ":" .. size .. ":" .. size .. ":", 1) end
+	return t
 end
 
 -- The two marks as text for a tooltip line, blanks of the same width for
