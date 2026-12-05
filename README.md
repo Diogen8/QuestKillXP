@@ -44,7 +44,7 @@ The scroll button by the minimap opens **Quests for you**: zones and dungeons wi
 ![Quests for you](docs/tour/04-quests-for-you.jpg)
 
 - **Zones** and **Dungeons** tabs at the top; zones and dungeons, lowest level first; your current zone in green.
-- Each row: level range, number of quests, how many of them are elite (skull column) and how many have the eye, in a dungeon or leading to one (eye column), how many are already in your log.
+- Each row: level range, number of quests, how many are already in your log. In the Zones tab also how many of them are elite (skull column) and how many have the eye, in a dungeon or leading to one (eye column).
 - Colours: green easy, yellow your level, orange hard, red very hard.
 - Hover a zone: its quests in a small table beside the window, the ones in your log on a yellow band.
 - Right-click a zone: open it on the world map.
@@ -59,6 +59,7 @@ Click a zone: its quests open beside the list. "in log" means you already have t
 
 - A **skull** before a quest: an elite (group) quest.
 - A small **eye** (the dungeon finder's) before a quest: a dungeon quest, or a quest whose chain leads to a dungeon quest further on.
+- A dungeon's list has no signs: its quests are all dungeon quests.
 - Hover a quest that is part of a chain: a panel beside the list with the whole chain, each quest's step, your quest on a yellow band, done quests on a green band (as on the quest tracker). It stays while the mouse is on the quest or on the panel; click a quest in it for its description.
 
 ### 6. Quest page
