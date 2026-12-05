@@ -22,8 +22,8 @@ local ELITE_SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
 local DUNGEON_ATLAS = "Dungeon"
 local DUNGEON_FALLBACK = "Interface\\Icons\\INV_Misc_Rune_01"
 local BLANK = "Interface\\AddOns\\JohnDezzerAdventurerAssistant\\Media\\Blank"
-local LEADS_SHADE = 0.45     -- the dim sign: the dungeon is further down the chain
-local LEADS_GREY = 0.9       -- the same sign grey (desaturated) on a texture: 0.45 and grey was near invisible (user)
+local LEADS_SHADE = 0.7      -- the dim sign: the dungeon is further down the chain
+local LEADS_GREY = 1         -- the same sign grey (desaturated) on a texture: 0.45 and grey was near invisible (user)
 
 local hasAtlas
 local function HasDungeonAtlas()
@@ -309,6 +309,9 @@ local function SetMark(tex, kind)
 	local s = kind == "leads" and LEADS_GREY or 1
 	tex:SetVertexColor(s, s, s)
 	if tex.SetDesaturated then tex:SetDesaturated(kind == "leads") end
+	-- Grey alone was still hard to see on the dark list (user, twice): drawn
+	-- additive it shows as a light grey sign, still unlike the coloured one.
+	if tex.SetBlendMode then tex:SetBlendMode(kind == "leads" and "ADD" or "BLEND") end
 	tex:Show()
 end
 
