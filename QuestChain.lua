@@ -61,7 +61,6 @@ local function MarkText(kind)
 	end
 	return "|T" .. BLANK .. ":12:12:0:0|t"
 end
-local ICON_LOG = "Interface\\GossipFrame\\ActiveQuestIcon"
 
 -- Alterac Valley, Warsong Gulch, Arathi Basin, Eye of the Storm,
 -- Strand of the Ancients, Isle of Conquest: Questie counts them as dungeons.
@@ -359,18 +358,20 @@ local function Row(i)
 	r.step:SetPoint("LEFT", 0, 0)
 	r.step:SetWidth(20)
 	r.step:SetJustifyH("RIGHT")
-	r.status = r:CreateTexture(nil, "ARTWORK")
-	r.status:SetSize(ROW_H, ROW_H)
-	r.status:SetPoint("LEFT", 24, 0)
 	r.elite = r:CreateTexture(nil, "ARTWORK")
 	r.elite:SetSize(ROW_H, ROW_H)
-	r.elite:SetPoint("LEFT", 44, 0)
+	r.elite:SetPoint("LEFT", 24, 0)
 	r.dungeon = r:CreateTexture(nil, "ARTWORK")
 	r.dungeon:SetSize(ROW_H, ROW_H)
-	r.dungeon:SetPoint("LEFT", 64, 0)
+	r.dungeon:SetPoint("LEFT", 44, 0)
 	r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	r.text:SetPoint("LEFT", 86, 0)
-	r.text:SetPoint("RIGHT", -2, 0)
+	r.text:SetPoint("LEFT", 66, 0)
+	r.text:SetPoint("RIGHT", -44, 0)
+	-- In your log: the words, as in the zone's quest list (user: the yellow
+	-- "?" read as "ready to turn in", the tracker's meaning).
+	r.log = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.log:SetPoint("RIGHT", -4, 0)
+	r.log:SetTextColor(0.75, 0.75, 0.75)
 	r.text:SetJustifyH("LEFT")
 	r.text:SetWordWrap(false)
 	r:SetScript("OnClick", function(self)
@@ -512,17 +513,7 @@ local function Fill(q, inDungeonList)
 		else
 			r.band:Hide()
 		end
-		if done then
-			r.status:Hide()
-		elseif InLog(x) then
-			r.status:Show()
-			r.status:SetTexture(ICON_LOG)
-			r.status:SetDesaturated(false)
-			r.status:SetVertexColor(1, 1, 1)
-		else
-			-- Not taken yet: no icon (user: a grey "!" on every row said nothing).
-			r.status:Hide()
-		end
+		r.log:SetText((not done and InLog(x)) and "in log" or "")
 		SetMark(r.elite, Elite(qdb, x) and "elite" or nil)
 		SetMark(r.dungeon, Direct(qdb, zdb, x) and "dungeon" or nil)
 		local lvl = Level(qdb, x)
