@@ -282,18 +282,19 @@ local function ZoneRowTip(self)
 	GameTooltip:Show()
 end
 
--- The table's columns, in x from the list's left edge (ZT_W wide): zone | levels | quests | in log.
+-- The table's columns, in x from the list's left edge (ZT_W wide): zone | levels | quests | elite | dungeon | in log.
+-- Elite and dungeon: how many of the zone's quests for you are elite or in a dungeon (user, 2026-12-05).
 -- Sizes and grid as the Experience window (user, 2026-11-28; drawn 1.5x before).
 -- Columns wider than the text by a margin each side; rows 20 so the text
 -- has room above and below to the lines (at 15 it touched them: user).
-local ZT_W, ZT_ROW, ZT_HEAD = 384, 20, 22
-local ZT_SPLIT = { 184, 272, 328 }      -- the column borders
+local ZT_W, ZT_ROW, ZT_HEAD = 440, 20, 22
+local ZT_SPLIT = { 184, 272, 328, 356, 384 }      -- the column borders
 local ZT_LVL_MID = (ZT_SPLIT[1] + ZT_SPLIT[2]) / 2
 local ZT_LINE = { 0.6, 0.45, 0.15, 0.45 }
 
 -- Thin vertical lines on the column borders and both edges of a row (or the header).
 local function ColumnLines(f)
-	for _, x in ipairs({ 0, ZT_SPLIT[1], ZT_SPLIT[2], ZT_SPLIT[3], ZT_W - 1 }) do
+	for _, x in ipairs({ 0, ZT_SPLIT[1], ZT_SPLIT[2], ZT_SPLIT[3], ZT_SPLIT[4], ZT_SPLIT[5], ZT_W - 1 }) do
 		local l = f:CreateTexture(nil, "BORDER")
 		l:SetColorTexture(unpack(ZT_LINE))
 		l:SetWidth(1)
@@ -402,7 +403,31 @@ local function SetFoldIcon(t, folded)
 	t:SetText(folded and "+" or "-")
 end
 
-local QL_W, QL_LINE, QL_MAX = 270, 16, 22   -- list width, line height, lines before it scrolls
+-- Rows as tall as the zone table's, with its lines (user: the quest list and
+-- the chain panel the same height and borders as the table on the left).
+local QL_W, QL_LINE, QL_MAX = 270, ZT_ROW, 22   -- list width, line height, lines before it scrolls
+
+-- The table's grid on a row: a line under it, both side edges, and a stripe
+-- (shown on every other row by the caller). Also for QuestChain.lua.
+local function RowGrid(f)
+	f.stripe = f:CreateTexture(nil, "BACKGROUND", nil, 0)
+	f.stripe:SetAllPoints(f)
+	f.stripe:SetColorTexture(1, 1, 1, 0.06)
+	f.stripe:Hide()
+	local under = f:CreateTexture(nil, "BORDER")
+	under:SetColorTexture(unpack(ZT_LINE))
+	under:SetHeight(1)
+	under:SetPoint("BOTTOMLEFT")
+	under:SetPoint("BOTTOMRIGHT")
+	for _, side in ipairs({ "LEFT", "RIGHT" }) do
+		local l = f:CreateTexture(nil, "BORDER")
+		l:SetColorTexture(unpack(ZT_LINE))
+		l:SetWidth(1)
+		l:SetPoint("TOP" .. side)
+		l:SetPoint("BOTTOM" .. side)
+	end
+end
+ns.RowGrid, ns.ROW_H = RowGrid, ZT_ROW
 
 local function MakeZoneQuests()
 	local p = CreateFrame("Frame", nil, zoneWin, BackdropTemplateMixin and "BackdropTemplate" or nil)
@@ -460,6 +485,7 @@ local function QuestHead(p, i)
 	local bg = h:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints(h)
 	bg:SetColorTexture(0.45, 0.32, 0.08, 0.35)
+	RowGrid(h)
 	h.fold = FoldIcon(h)
 	h.fold:SetPoint("LEFT", 3, 0)
 	h.text = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -479,6 +505,7 @@ local function QuestLine(p, i)
 	b = CreateFrame("Button", nil, p.content)
 	b:SetHeight(QL_LINE)
 	b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	RowGrid(b)
 	-- Ticked: in "Quests"; unticked: down in "Hidden", faded (user: as the zones).
 	b.check = CreateFrame("CheckButton", nil, b, "UICheckButtonTemplate")
 	b.check:SetSize(14, 14)
@@ -556,6 +583,7 @@ function FillZoneQuests(z)
 					b.log:SetText(q.taken and "in log" or "")
 					b.check:SetChecked(not off[q.id])
 					b:SetAlpha(off[q.id] and 0.6 or 1)
+					b.stripe:SetShown(k % 2 == 0)
 					b:Show()
 					y, rows = y + QL_LINE, rows + 1
 				end
@@ -637,7 +665,9 @@ local function ZoneRow(i)
 	r.lvMax:SetJustifyH("LEFT")
 	r.lvOne = Cell(r, "GameFontHighlightSmall", ZT_SPLIT[1], ZT_SPLIT[2])
 	r.count = Cell(r, "GameFontHighlightSmall", ZT_SPLIT[2], ZT_SPLIT[3])
-	r.inLog = Cell(r, "GameFontHighlightSmall", ZT_SPLIT[3], ZT_W)
+	r.elite = Cell(r, "GameFontHighlightSmall", ZT_SPLIT[3], ZT_SPLIT[4])
+	r.dungeon = Cell(r, "GameFontHighlightSmall", ZT_SPLIT[4], ZT_SPLIT[5])
+	r.inLog = Cell(r, "GameFontHighlightSmall", ZT_SPLIT[5], ZT_W)
 	r.inLog:SetTextColor(0.6, 0.6, 0.6)
 	r:SetScript("OnEnter", ZoneRowTip)
 	r:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -660,10 +690,14 @@ end
 function FillZones()
 	if not zoneWin then return end
 	local mode = DB.zoneTab or "zones"
-	local sel, off = { 1, 0.82, 0 }, { 0.55, 0.55, 0.55 }
-	local a, b = mode == "zones" and sel or off, mode == "zones" and off or sel
-	zoneWin.tabZones.text:SetTextColor(a[1], a[2], a[3])
-	zoneWin.tabDungeons.text:SetTextColor(b[1], b[2], b[3])
+	for tab, m in pairs({ [zoneWin.tabZones] = "zones", [zoneWin.tabDungeons] = "dungeons" }) do
+		local on = mode == m
+		tab.bg:SetColorTexture(on and 0.55 or 0, on and 0.4 or 0, on and 0.08 or 0, on and 1 or 0.75)
+		for _, e in ipairs(tab.edges) do
+			if on then e:SetColorTexture(1, 0.82, 0, 1) else e:SetColorTexture(0.6, 0.6, 0.6, 0.9) end
+		end
+		if on then tab.text:SetTextColor(1, 1, 1) else tab.text:SetTextColor(0.85, 0.85, 0.85) end
+	end
 	zoneWin.headZone:SetText(mode == "zones" and "Zone" or "Dungeon")
 
 	local my = UnitLevel("player") or 1
@@ -747,6 +781,14 @@ function FillZones()
 		r.lvDash:SetShown(not one)
 		r.count:SetText(#z.quests)
 		r.inLog:SetText(z.taken > 0 and z.taken or "")
+		local elite, dungeon = 0, 0
+		for _, q in ipairs(z.quests) do
+			local e, d = ns.QuestFlags and ns.QuestFlags(q.id)
+			if e then elite = elite + 1 end
+			if d then dungeon = dungeon + 1 end
+		end
+		r.elite:SetText(elite > 0 and elite or "")
+		r.dungeon:SetText(dungeon > 0 and dungeon or "")
 		r:Show()
 		y = y + ZT_ROW
 		end
@@ -787,12 +829,27 @@ function FillZones()
 	end
 end
 
+-- Zones / Dungeons: two tab buttons, a box round each, the chosen one filled
+-- gold (user: grey text on the title band was hard to read and did not look
+-- like a switch). Colours set in FillZones (SetZoneTab).
 local function ZoneTab(text, mode)
 	local b = CreateFrame("Button", nil, zoneWin)
-	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	b.bg = b:CreateTexture(nil, "BACKGROUND")
+	b.bg:SetAllPoints(b)
+	b.edges = {}
+	for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", "H" }, { "BOTTOMLEFT", "BOTTOMRIGHT", "H" },
+		{ "TOPLEFT", "BOTTOMLEFT", "W" }, { "TOPRIGHT", "BOTTOMRIGHT", "W" } }) do
+		local t = b:CreateTexture(nil, "BORDER")
+		t:SetPoint(e[1])
+		t:SetPoint(e[2])
+		if e[3] == "H" then t:SetHeight(1) else t:SetWidth(1) end
+		b.edges[#b.edges + 1] = t
+	end
+	b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	b.text:SetPoint("CENTER")
 	b.text:SetText(text)
-	b:SetSize(b.text:GetStringWidth() + 10, 16)
+	b:SetSize(b.text:GetStringWidth() + 16, 18)
 	b:SetScript("OnClick", function()
 		DB.zoneTab = mode
 		FillZones()
@@ -1006,11 +1063,25 @@ local function MakeZoneWin()
 	hZone:SetPoint("LEFT", 22, 0)   -- over the zone names (right of the checkboxes)
 	hZone:SetText("Zone")
 	for _, c in ipairs({
-		{ ZT_SPLIT[1], ZT_SPLIT[2], "Levels" }, { ZT_SPLIT[2], ZT_SPLIT[3], "Quests" }, { ZT_SPLIT[3], ZT_W, "In log" },
+		{ ZT_SPLIT[1], ZT_SPLIT[2], "Levels" }, { ZT_SPLIT[2], ZT_SPLIT[3], "Quests" },
+		{ ZT_SPLIT[3], ZT_SPLIT[4], nil, "elite", "Elite" }, { ZT_SPLIT[4], ZT_SPLIT[5], nil, "dungeon", "Dungeon" },
+		{ ZT_SPLIT[5], ZT_W, "In log" },
 	}) do
 		local h = Cell(th, "GameFontHighlightSmall", c[1], c[2])
-		h:SetText(c[3])
+		-- The elite and dungeon columns: their sign as the head, the word on hover.
+		h:SetText(c[3] or (ns.MarkIcon and ns.MarkIcon(c[4])) or c[5]:sub(1, 1))
 		h:SetTextColor(0.9, 0.8, 0.5)
+		if c[5] then
+			local hit = CreateFrame("Frame", nil, th)
+			hit:SetPoint("TOPLEFT", th, "TOPLEFT", c[1], 0)
+			hit:SetPoint("BOTTOMRIGHT", th, "BOTTOMLEFT", c[2], 0)
+			hit:SetScript("OnEnter", function(self)
+				GameTooltip:SetOwner(self, "ANCHOR_TOP")
+				GameTooltip:SetText(c[5])
+				GameTooltip:Show()
+			end)
+			hit:SetScript("OnLeave", GameTooltip_Hide)
+		end
 	end
 	zoneWin.headZone = hZone
 	-- Click the "Zone" header: fold the ticked rows.

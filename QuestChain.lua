@@ -306,7 +306,7 @@ local function Report(err)
 end
 
 -- ------------------------------------------------------------ the panel
-local PANEL_W, ROW_H, MAX_ROWS = 360, 16, 30
+local PANEL_W, ROW_H, MAX_ROWS = 360, ns.ROW_H or 20, 30   -- rows as tall as the zone table's (user)
 local HIDE_AFTER, SWITCH_AFTER = 0.4, 0.15
 local panel
 
@@ -356,9 +356,10 @@ local function Row(i)
 	r:SetHeight(ROW_H)
 	-- Row background, the quest tracker's bands (user): green done, yellow the
 	-- hovered quest. No border: it looked like a "Г".
-	r.band = r:CreateTexture(nil, "BACKGROUND")
-	r.band:SetPoint("TOPLEFT", 16, 0)
-	r.band:SetPoint("BOTTOMRIGHT")
+	r.band = r:CreateTexture(nil, "BACKGROUND", nil, 1)
+	r.band:SetAllPoints(r)
+	-- The zone table's lines and stripes (ZoneQuests.lua), as tall rows (user).
+	if ns.RowGrid then ns.RowGrid(r) end
 	r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 	r.step = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	r.step:SetPoint("LEFT", 0, 0)
@@ -533,6 +534,7 @@ local function Fill(q, inDungeonList)
 		local lvl = Level(qdb, x)
 		local colour = done and "|cff70a070" or (lvl and ns.LevelHex and ns.LevelHex(lvl, x)) or "|cffffffff"
 		r.text:SetText(colour .. "[" .. (lvl or "?") .. "] " .. (Field(qdb, x, "name") or ("Quest " .. x)) .. "|r")
+		if r.stripe then r.stripe:SetShown(i % 2 == 0) end
 		r:Show()
 	end
 	for i = n + 1, #panel.rows do panel.rows[i]:Hide() end
@@ -572,6 +574,26 @@ function ns.QuestMarks(q, inDungeonList)
 		return false, nil
 	end
 	return elite, dungeon
+end
+
+-- For the zone table's count columns: elite (true/false), a dungeon quest
+-- itself (true/false; not the "leads" ones). No chain walk, so it stays cheap.
+function ns.QuestFlags(q)
+	local ok, elite, dungeon = pcall(function()
+		local qdb, zdb = Mods()
+		if not qdb then return false, false end
+		return Elite(qdb, q), Direct(qdb, zdb, q) and true or false
+	end)
+	if not ok then
+		Report(elite)
+		return false, false
+	end
+	return elite, dungeon
+end
+
+-- A sign alone as text ("elite", "dungeon"): the zone table's column heads.
+function ns.MarkIcon(kind)
+	return MarkText(kind)
 end
 
 -- The two marks as text for a tooltip line, blanks of the same width for
