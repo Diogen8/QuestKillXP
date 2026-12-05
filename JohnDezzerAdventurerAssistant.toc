@@ -1,7 +1,7 @@
 ## Interface: 11509, 20506, 16001
 ## Title: John Dezzer's Adventurer Assistant
 ## Notes: XP bar with kill and quest XP, quests for you by zone, quest details from the map, XP and order on the quest tracker, kills and XP in mob tooltips, /way, quick mail attachments.
-## Version: 0.2.2
+## Version: 0.2.3
 ## Author: local build
 ## OptionalDeps: Questie
 ## SavedVariables: QuestKillXPGlobal
