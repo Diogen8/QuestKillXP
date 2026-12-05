@@ -238,12 +238,30 @@ local ZT_LINE = { 0.6, 0.45, 0.15, 0.45 }
 
 -- Thin vertical lines on the column borders and both edges of a row (or the header).
 local function ColumnLines(f)
+	f.colLines = {}
 	for _, x in ipairs({ 0, ZT_SPLIT[1], ZT_SPLIT[2], ZT_SPLIT[3], ZT_SPLIT[4], ZT_SPLIT[5], ZT_W - 1 }) do
 		local l = f:CreateTexture(nil, "BORDER")
 		l:SetColorTexture(unpack(ZT_LINE))
 		l:SetWidth(1)
 		l:SetPoint("TOPLEFT", f, "TOPLEFT", x, 0)
 		l:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", x, 0)
+		f.colLines[#f.colLines + 1] = l
+	end
+end
+
+-- The Dungeons tab has no elite and eye columns (user: quests in dungeons are
+-- dungeon quests, no signs needed): their two inner lines go, "In log" takes
+-- their room.
+local function TableCompact(f, inLog, compact)
+	if f.colLines then
+		f.colLines[5]:SetShown(not compact)
+		f.colLines[6]:SetShown(not compact)
+	end
+	if inLog then
+		local x1 = compact and ZT_SPLIT[3] or ZT_SPLIT[5]
+		inLog:ClearAllPoints()
+		inLog:SetPoint("LEFT", f, "LEFT", x1, 0)
+		inLog:SetWidth(ZT_W - x1)
 	end
 end
 
@@ -453,7 +471,15 @@ function ZoneRowTip(self)
 	local more = #z.quests - n
 	for i = 1, n do
 		local q, r = z.quests[i], TipRow(i)
-		if ns.SetQuestMarks then ns.SetQuestMarks(r.elite, r.dungeon, q.id, z.dungeon) end
+		r.text:ClearAllPoints()
+		r.text:SetPoint("LEFT", z.dungeon and 6 or 46, 0)
+		r.text:SetPoint("RIGHT", -44, 0)
+		if z.dungeon then
+			r.elite:Hide()
+			r.dungeon:Hide()
+		elseif ns.SetQuestMarks then
+			ns.SetQuestMarks(r.elite, r.dungeon, q.id, z.dungeon)
+		end
 		r.text:SetText(LevelHex(q.level, q.id) .. "[" .. q.level .. "] " .. q.name .. "|r")
 		r.log:SetText(q.taken and "in log" or "")
 		r.band:SetShown(q.taken and true or false)
@@ -635,7 +661,16 @@ function FillZoneQuests(z)
 					b:ClearAllPoints()
 					b:SetPoint("TOPLEFT", p.content, "TOPLEFT", 0, -y)
 					b:SetPoint("TOPRIGHT", p.content, "TOPRIGHT", 0, -y)
-					if ns.SetQuestMarks then ns.SetQuestMarks(b.elite, b.dungeon, q.id, z.dungeon) end
+					-- A dungeon's list: no sign columns, the names move left (user).
+					b.text:ClearAllPoints()
+					b.text:SetPoint("LEFT", z.dungeon and 20 or 60, 0)
+					b.text:SetPoint("RIGHT", -40, 0)
+					if z.dungeon then
+						b.elite:Hide()
+						b.dungeon:Hide()
+					elseif ns.SetQuestMarks then
+						ns.SetQuestMarks(b.elite, b.dungeon, q.id, z.dungeon)
+					end
 					b.text:SetText(LevelHex(q.level, q.id) .. "[" .. q.level .. "] " .. q.name .. "|r")
 					b.log:SetText(q.taken and "in log" or "")
 					b.check:SetChecked(not off[q.id])
@@ -756,6 +791,12 @@ function FillZones()
 		if on then tab.text:SetTextColor(1, 1, 1) else tab.text:SetTextColor(0.85, 0.85, 0.85) end
 	end
 	zoneWin.headZone:SetText(mode == "zones" and "Zone" or "Dungeon")
+	local compact = mode ~= "zones"
+	local hc = zoneWin.headCells or {}
+	for _, key in ipairs({ "elite", "dungeon", "eliteHit", "dungeonHit" }) do
+		if hc[key] then hc[key]:SetShown(not compact) end
+	end
+	if zoneWin.th then TableCompact(zoneWin.th, hc["In log"], compact) end
 
 	local my = UnitLevel("player") or 1
 	pcall(UndoQuestieZoneHide)
@@ -838,8 +879,9 @@ function FillZones()
 		r.lvDash:SetShown(not one)
 		r.count:SetText(#z.quests)
 		r.inLog:SetText(z.taken > 0 and z.taken or "")
+		TableCompact(r, r.inLog, compact)
 		local elite, dungeon = 0, 0
-		for _, q in ipairs(z.quests) do
+		for _, q in ipairs(compact and {} or z.quests) do
 			local e, d   -- not "ns.QuestFlags and ns.QuestFlags(...)": an and keeps only the first value, the eye was lost
 			if ns.QuestFlags then e, d = ns.QuestFlags(q.id, z.dungeon) end
 			if e then elite = elite + 1 end
@@ -1126,6 +1168,8 @@ local function MakeZoneWin()
 		{ ZT_SPLIT[5], ZT_W, "In log" },
 	}) do
 		local h = Cell(th, "GameFontHighlightSmall", c[1], c[2])
+		zoneWin.headCells = zoneWin.headCells or {}
+		zoneWin.headCells[c[4] or c[3]] = h
 		-- The elite and dungeon columns: their sign as the head, the word on hover.
 		h:SetText(c[3] or (ns.MarkIcon and ns.MarkIcon(c[4], ZT_HEAD - 4)) or c[5]:sub(1, 1))
 		h:SetTextColor(0.9, 0.8, 0.5)
@@ -1139,8 +1183,10 @@ local function MakeZoneWin()
 				GameTooltip:Show()
 			end)
 			hit:SetScript("OnLeave", GameTooltip_Hide)
+			zoneWin.headCells[c[4] .. "Hit"] = hit
 		end
 	end
+	zoneWin.th = th
 	zoneWin.headZone = hZone
 	-- Click the "Zone" header: fold the ticked rows.
 	local fold = CreateFrame("Button", nil, th)
