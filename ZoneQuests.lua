@@ -51,6 +51,7 @@ local function LevelHex(level, questId)
 	end
 	return ("|cff%02x%02x%02x"):format(math.floor(r * 255), math.floor(g * 255), math.floor(b * 255))
 end
+ns.LevelHex = LevelHex   -- QuestChain.lua: the chain tooltip
 
 local function OnQuest(q)
 	if C_QuestLog and C_QuestLog.IsOnQuest then return Try(C_QuestLog.IsOnQuest, q) and true or false end
@@ -120,6 +121,7 @@ local function QuestDestination(q, qdb, zdb)
 	end
 	return best
 end
+ns.QuestDestination = QuestDestination   -- QuestChain.lua: is it a dungeon quest
 
 -- Two lists (zones, dungeons) of { name, min, max, taken, quests = {...} },
 -- lowest level first; nil when Questie's data is not there.
@@ -236,7 +238,7 @@ local function ZoneRowTip(self)
 			GameTooltip:AddLine(("... %d more"):format(#z.quests - 30), 0.6, 0.6, 0.6)
 			break
 		end
-		GameTooltip:AddDoubleLine(LevelHex(q.level, q.id) .. "[" .. q.level .. "] " .. q.name .. "|r",
+		GameTooltip:AddDoubleLine(ns.QuestMark(q.id, z.dungeon) .. LevelHex(q.level, q.id) .. "[" .. q.level .. "] " .. q.name .. "|r",
 			q.taken and "in log" or "", 1, 1, 1, 0.6, 0.6, 0.6)
 	end
 	GameTooltip:Show()
@@ -402,6 +404,7 @@ local function MakeZoneQuests()
 	content:SetSize(QL_W - 16, 10)
 	scroll:SetScrollChild(content)
 	p.scroll, p.content, p.lines = scroll, content, {}
+	p:HookScript("OnHide", function() ns.HideQuestChain() end)
 	p:Hide()
 	return p
 end
@@ -415,7 +418,7 @@ local function QuestHead(p, i)
 	if h then return h end
 	h = CreateFrame("Button", nil, p.content)
 	h:SetHeight(QL_LINE)
-	h:SetHighlightTexture("Interface\QuestFrame\UI-QuestTitleHighlight", "ADD")
+	h:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 	local bg = h:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints(h)
 	bg:SetColorTexture(0.45, 0.32, 0.08, 0.35)
@@ -449,8 +452,16 @@ local function QuestLine(p, i)
 		DB.questOff[b.quest] = (not self:GetChecked()) or nil
 		if p.zone then FillZoneQuests(p.zone) end
 	end)
+	-- Two mark columns (QuestChain.lua): elite skull, dungeon sign; empty
+	-- ones keep their room, so the names stay in line (user).
+	b.elite = b:CreateTexture(nil, "ARTWORK")
+	b.elite:SetSize(12, 12)
+	b.elite:SetPoint("LEFT", 20, 0)
+	b.dungeon = b:CreateTexture(nil, "ARTWORK")
+	b.dungeon:SetSize(13, 13)
+	b.dungeon:SetPoint("LEFT", 34, 0)
 	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	b.text:SetPoint("LEFT", 20, 0)
+	b.text:SetPoint("LEFT", 50, 0)
 	b.text:SetPoint("RIGHT", -40, 0)
 	b.text:SetJustifyH("LEFT")
 	b.text:SetWordWrap(false)
@@ -460,6 +471,11 @@ local function QuestLine(p, i)
 	b:SetScript("OnClick", function(self)
 		local show = _G.QuestKillXP_ShowQuest
 		if self.quest and type(show) == "function" then show(self.quest) end
+	end)
+	-- Its quest chain in a panel beside the list (QuestChain.lua); the panel
+	-- hides itself once the mouse is off both.
+	b:SetScript("OnEnter", function(self)
+		if self.quest then ns.ShowQuestChain(self, self.quest, p.zone and p.zone.dungeon, p) end
 	end)
 	p.lines[i] = b
 	return b
@@ -497,6 +513,7 @@ function FillZoneQuests(z)
 					b:ClearAllPoints()
 					b:SetPoint("TOPLEFT", p.content, "TOPLEFT", 0, -y)
 					b:SetPoint("TOPRIGHT", p.content, "TOPRIGHT", 0, -y)
+					ns.SetQuestMarks(b.elite, b.dungeon, q.id, z.dungeon)
 					b.text:SetText(LevelHex(q.level, q.id) .. "[" .. q.level .. "] " .. q.name .. "|r")
 					b.log:SetText(q.taken and "in log" or "")
 					b.check:SetChecked(not off[q.id])
@@ -629,7 +646,7 @@ function FillZones()
 	if not head then
 		head = CreateFrame("Button", nil, zoneWin.content)
 		head:SetHeight(ZT_ROW)
-		head:SetHighlightTexture("Interface\QuestFrame\UI-QuestTitleHighlight", "ADD")
+		head:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 		head:SetScript("OnClick", function() ToggleFold("Hidden") end)
 		head.fold = FoldIcon(head)
 		local bg = head:CreateTexture(nil, "BACKGROUND")
@@ -962,7 +979,7 @@ local function MakeZoneWin()
 	local fold = CreateFrame("Button", nil, th)
 	fold:SetPoint("TOPLEFT")
 	fold:SetPoint("BOTTOMRIGHT", th, "BOTTOMLEFT", ZT_SPLIT[1], 0)
-	fold:SetHighlightTexture("Interface\QuestFrame\UI-QuestTitleHighlight", "ADD")
+	fold:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 	fold:SetScript("OnClick", function() ToggleFold("Shown") end)
 	zoneWin.headFold = FoldIcon(fold)
 

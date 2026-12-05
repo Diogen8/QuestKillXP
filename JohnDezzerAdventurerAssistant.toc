@@ -14,6 +14,7 @@ Damage.lua
 Way.lua
 Tracker.lua
 ZoneQuests.lua
+QuestChain.lua
 Data\QuestDescriptions.lua
 QuestWowhead.lua
 Intro.lua
