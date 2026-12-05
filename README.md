@@ -1,8 +1,18 @@
+<p align="center"><img src="docs/logo.png" width="128" alt="John Dezzer's Adventurer Assistant"></p>
+
 # John Dezzer's Adventurer Assistant
 
-Experience and quest helper for WoW Forever. Works on top of Questie.
+A levelling helper for **WoW Forever**. It shows how much XP your quests and kills are worth, which zones have quests for your level, and how much is left to do. Works on top of [Questie](https://www.curseforge.com/wow/addons/questie).
 
-It shows where your quests are, how much XP they give and how much is left to do.
+- **XP bar** split into kill XP, ready quests, tracked quests and rested bonus.
+- **Quests for you**: zones and dungeons with quests for your level, each zone's quest list, elite and dungeon quests marked, whole quest chains on hover.
+- **Quest pages** with objectives, description, rewards and a Wowhead link, straight from a map icon, even for quests you haven't taken.
+- **Quest tracker** with the XP of every quest and totals, unfinished quests first, elite and dungeon quests marked.
+- **Mob tooltips**: how many kills are done and left for your quests, and their XP.
+- **/way**: a map star and an arrow with the distance.
+- **Mail**: Ctrl + click a bag item into the letter, Max for every stack of it.
+
+A short tour opens on the first login. Every part can be switched off.
 
 ## Install
 
@@ -106,6 +116,7 @@ Click a quest icon on the world map or the minimap, even for a quest you haven't
 - Totals at the bottom: Ready and In progress.
 - Order: unfinished quests first, lowest level on top; ready quests below the green line, dimmed.
 - A quest with no objectives ("talk to", "deliver") counts as not done until handed in.
+- Drag the grip in the corner to change the tracker's height.
 
 ### 11. Mob tooltips
 
@@ -144,7 +155,7 @@ Sending cloth or ore to an alt means dragging stacks into the letter one by one,
 
 Esc → Options → AddOns → John Dezzer's Adventurer Assistant:
 
-- Turn each part on or off.
+- Turn each part on or off, including the **Damage table** (you and your pet, off by default).
 - **Show intro again**: this tour. **Screenshot the intro**: the tour with a screenshot of every step.
 - **Needed addons**: whether Questie and QuestieDB are on.
 
@@ -152,4 +163,13 @@ Esc → Options → AddOns → John Dezzer's Adventurer Assistant:
 
 - WoW Forever.
 - Questie and QuestieDB.
-- Addon errors are printed in chat, so nothing fails silently.
+- Addon errors are printed in chat, so nothing fails silently. Found a bug? [Open an issue](https://github.com/johndezzer/JohnDezzerAdventurerAssistant/issues).
+
+## Credits
+
+- The [Questie](https://github.com/Questie/Questie) team: quest, mob and XP data come from Questie at run time.
+- Quest descriptions are Blizzard's own quest texts, collected with the help of the Spoken addon.
+
+## License
+
+[MIT](LICENSE). Quest texts belong to Blizzard Entertainment.
