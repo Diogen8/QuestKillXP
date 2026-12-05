@@ -59,6 +59,10 @@ The scroll button by the minimap opens **Quests for you**: zones and dungeons wi
 
 Click a zone: its quests open beside the list. "in log" means you already have that quest.
 
+- A **skull** before a quest: a dungeon quest.
+- A **dark skull**: the quest's chain leads to a dungeon quest further on.
+- Hover a quest that is part of a chain: the whole chain, your quest framed, done quests ticked, the step you are at ("step 2 of 5").
+
 ### 6. Quest page
 
 ![Quest page](docs/tour/06-quest-page.jpg)
