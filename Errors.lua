@@ -12,7 +12,7 @@ if seterrorhandler then
 	seterrorhandler(function(msg, ...)
 		local s = tostring(msg)
 		-- Our other local addons too (Spoken_Order's "+" vanished with no sign why).
-		local ours = s:find("QuestKillXP", 1, true) or s:find("Spoken_Order", 1, true)
+		local ours = s:find("JohnDezzerAdventurerAssistant", 1, true) or s:find("QuestKillXP", 1, true) or s:find("Spoken_Order", 1, true)
 			or s:find("Spoken_ukUA_LoreForever", 1, true) or s:find("LoreCard_ukUA", 1, true)
 		if ours and not errors[s] then
 			errors[s] = true

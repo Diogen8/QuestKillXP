@@ -1910,7 +1910,7 @@ local function MakeOptions()
 	local f = CreateFrame("Frame")
 	local head = f:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
 	head:SetPoint("TOPLEFT", 16, -16)
-	head:SetText("John Dezzer Adventurer Guide")
+	head:SetText("John Dezzer's Adventurer Assistant")
 
 	-- An empty anchor under the heading; the checkboxes hang below it.
 	local cb = CreateFrame("Frame", nil, f)
@@ -2031,7 +2031,7 @@ local function MakeOptions()
 	-- (a frame made visible never got it, so checkboxes and On/Off stayed blank).
 	f:Hide()
 
-	local cat = Settings.RegisterCanvasLayoutCategory(f, "John Dezzer Adventurer Guide")
+	local cat = Settings.RegisterCanvasLayoutCategory(f, "John Dezzer's Adventurer Assistant")
 	Settings.RegisterAddOnCategory(cat)
 	ns.optionsCategory = cat   -- the intro opens this page
 end
@@ -2265,7 +2265,7 @@ do
 	local f = CreateFrame("Frame")
 	f:RegisterEvent("ADDON_LOADED")
 	f:SetScript("OnEvent", function(self, _, name)
-		if name ~= "QuestKillXP" then return end
+		if name ~= "JohnDezzerAdventurerAssistant" then return end
 		self:UnregisterEvent("ADDON_LOADED")
 		QuestKillXPGlobal = type(QuestKillXPGlobal) == "table" and QuestKillXPGlobal or {}
 		if QuestKillXPGlobal.questieTrackerOff then return end

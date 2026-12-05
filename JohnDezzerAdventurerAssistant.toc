@@ -1,5 +1,5 @@
 ## Interface: 11509, 20506, 16001
-## Title: John Dezzer Adventurer Guide
+## Title: John Dezzer's Adventurer Assistant
 ## Notes: XP bar with kill and quest XP, quests for you by zone, quest details from the map, XP and order on the quest tracker, kills and XP in mob tooltips, /way.
 ## Version: 0.1.0
 ## Author: local build

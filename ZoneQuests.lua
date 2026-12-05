@@ -907,7 +907,7 @@ local function MakeZoneWin()
 		local ok, ids = pcall(HiddenIds)
 		if not ok then
 			DB.hiddenErr = tostring(ids)
-			print("|cffffd200John Dezzer Adventurer Guide:|r hidden quests not read: " .. tostring(ids))
+			print("|cffffd200John Dezzer's Adventurer Assistant:|r hidden quests not read: " .. tostring(ids))
 		end
 		ids = ok and ids or {}
 		local okT, tables = pcall(HiddenTables)
@@ -916,7 +916,7 @@ local function MakeZoneWin()
 			for _, t in ipairs(okT and tables or {}) do t[id] = nil end
 			if QQ and type(QQ.UnhideQuest) == "function" then pcall(QQ.UnhideQuest, QQ, id) end
 		end
-		print(("|cffffd200John Dezzer Adventurer Guide:|r %d hidden quests shown again."):format(#ids))
+		print(("|cffffd200John Dezzer's Adventurer Assistant:|r %d hidden quests shown again."):format(#ids))
 		ShowCount()
 		FillZones()
 	end)

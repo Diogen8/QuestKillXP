@@ -86,7 +86,7 @@ end
 local function OurListEntry()
 	local panel = _G.SettingsPanel
 	local list = panel and (panel.CategoryList or panel)
-	local fs = Visible(list) and FindText(list, "John Dezzer Adventurer Guide", 0)
+	local fs = Visible(list) and FindText(list, "John Dezzer's Adventurer Assistant", 0)
 	local row = fs and fs:GetParent()
 	return Visible(row) or (fs and fs:IsVisible() and fs)
 end
@@ -122,7 +122,7 @@ local LEVELS = Sq(0.25, 0.75, 0.25) .. " easy   " .. Sq(1, 1, 0) .. " your level
 -- the step opens / is left. target: the frame(s) to light; a step whose
 -- target is not on screen is skipped. text: a string or a function.
 local STEPS = {
-	{ title = "John Dezzer Adventurer Guide", scene = true,
+	{ title = "John Dezzer's Adventurer Assistant", scene = true,
 	  text = function()
 		return Gold("Welcome, " .. (UnitName("player") or "adventurer") .. "!") .. "\n"
 			.. "This guide helps you level up faster:\n"
@@ -220,7 +220,7 @@ local STEPS = {
 	{ title = "Quests on the map", big = true,
 	  -- crop: the part shown (x1, y1, x2, y2 in the same pixels), zoomed in
 	  -- (user: too small to see): the map's middle, the quest list, the page.
-	  picture = { "Interface\\AddOns\\QuestKillXP\\Media\\MapClick", 453 / 512, arrow = { 286, 256, 784, 214 },
+	  picture = { "Interface\\AddOns\\JohnDezzerAdventurerAssistant\\Media\\MapClick", 453 / 512, arrow = { 286, 256, 784, 214 },
 		crop = { 140, 56, 1024, 400 } },
 	  text = Gold("Quests you haven't taken yet") .. "\n"
 		.. Gold("Click") .. " a " .. Icon("Interface\\GossipFrame\\AvailableQuestIcon")
@@ -263,7 +263,7 @@ local STEPS = {
 	  target = function() return Visible(_G.SettingsPanel) end,
 	  mark = OurListEntry,
 	  text = Gold("Settings") .. "\n"
-		.. White("Esc > Options > AddOns > John Dezzer Adventurer Guide") .. Grey(" (framed on the left)") .. "\n"
+		.. White("Esc > Options > AddOns > John Dezzer's Adventurer Assistant") .. Grey(" (framed on the left)") .. "\n"
 		.. DOT .. "turn each part on or off\n"
 		.. DOT .. White("Show intro again") .. ": this tour\n\n"
 		.. "|cff66ff66That's all. Good luck out there!|r" },
