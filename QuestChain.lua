@@ -344,6 +344,38 @@ local function Row(i)
 	return r
 end
 
+-- Stays while the mouse is on its quest line or on the panel; another
+-- quest line takes over only when the mouse rests on it a moment (so the
+-- way over other lines to the panel does not switch it).
+local function Over(f)
+	return f and f:IsVisible() and f:IsMouseOver() and true or false
+end
+
+local function PanelTick(self, elapsed)
+	if Over(self) then
+		self.away, self.pending = 0, nil
+		return
+	end
+	local p = self.pending
+	if p then
+		if Over(p.line) then
+			p.wait = p.wait + elapsed
+			if p.wait >= SWITCH_AFTER then
+				self.pending = nil
+				ns.ShowQuestChain(p.line, p.quest, p.inDungeonList, p.list, true)
+			end
+		else
+			self.pending = nil
+		end
+	end
+	if Over(self.owner) then
+		self.away = 0
+		return
+	end
+	self.away = (self.away or 0) + elapsed
+	if self.away >= HIDE_AFTER then self:Hide() end
+end
+
 local function MakePanel()
 	panel = CreateFrame("Frame", "QuestKillXPChain", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
 	panel:SetFrameStrata("DIALOG")
@@ -395,32 +427,14 @@ local function MakePanel()
 	left:SetPoint("TOPLEFT"); left:SetPoint("BOTTOMLEFT"); left:SetWidth(1)
 	right:SetPoint("TOPRIGHT"); right:SetPoint("BOTTOMRIGHT"); right:SetWidth(1)
 	panel.box = box
-	-- Stays while the mouse is on its quest line or on the panel; another
-	-- quest line takes over only when the mouse rests on it a moment (so the
-	-- way over other lines to the panel does not switch it).
 	panel:SetScript("OnUpdate", function(self, elapsed)
-		if MouseIsOver(self) then
-			self.away, self.pending = 0, nil
-			return
+		-- Forever has no global MouseIsOver: it failed every frame, so the
+		-- panel stuck on the first quest and the game warned of many errors.
+		local ok, err = pcall(PanelTick, self, elapsed)
+		if not ok then
+			Report(err)
+			self:Hide()
 		end
-		local p = self.pending
-		if p then
-			if p.line:IsVisible() and MouseIsOver(p.line) then
-				p.wait = p.wait + elapsed
-				if p.wait >= SWITCH_AFTER then
-					self.pending = nil
-					ns.ShowQuestChain(p.line, p.quest, p.inDungeonList, p.list, true)
-				end
-			else
-				self.pending = nil
-			end
-		end
-		if self.owner and self.owner:IsVisible() and MouseIsOver(self.owner) then
-			self.away = 0
-			return
-		end
-		self.away = (self.away or 0) + elapsed
-		if self.away >= HIDE_AFTER then self:Hide() end
 	end)
 	panel:Hide()
 end
