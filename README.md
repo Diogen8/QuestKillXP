@@ -2,76 +2,128 @@
 
 Experience and quest helper for WoW Forever. Works on top of Questie.
 
-## What it does
+It shows where your quests are, how much XP they give and how much is left to do.
 
-- **XP bar** — your XP, the part from kills, rested, and the XP your quests will give.
-- **Quests for you** — zones and dungeons with quests in your level range, each quest one click from its details and Wowhead.
-- **Quest details from the map** — click a Questie quest icon, even for a quest you haven't taken: objectives, description, rewards, Wowhead link.
-- **Quest tracker** — XP of every tracked quest; unfinished quests on top, lowest level first; ready quests dimmed.
-- **Mob tooltips** — how many of this mob you killed for a quest, how many are left, and the XP that brings.
-- **/way** — a waypoint star on the map and minimap, with an arrow that leads you there.
+## Install
 
-![Experience](docs/experience.webp)
+1. **Code → Download ZIP**, unpack into `World of Warcraft\_forever_\Interface\AddOns`.
+2. Rename the folder `QuestKillXP-main` to `QuestKillXP` (the game finds the addon by its folder name).
+3. Install **Questie** and **QuestieDB** too. Without them the XP bar still works; zones, map clicks and mob tooltips stay empty.
 
-## XP bar
+On the first login a short tour shows every part. Run it again any time: Esc → Options → AddOns → John Dezzer Adventurer Guide → **Show intro again**.
 
-- Drawn over the game's XP bar, a little taller, never over the action buttons.
-- Purple: this level's XP. Orange: the part from kills. Blue: rested.
-- Green: XP of ready quests, received on hand-in. Yellow: XP of tracked quests not done yet.
-- Hover: XP from mobs and quests for this level, this zone and all time; what each colour means, the one under the cursor lit.
-- Click: every zone and level you got XP in.
+## The tour, step by step
 
-## Quests for you
+### 1. Welcome
 
-Open it with the scroll button by the minimap.
+![Welcome](docs/tour/01-welcome.jpg)
 
-![Quests for you](docs/quests-for-you.webp)
+What the guide does: where your quests are, how much XP they give, how much is left to do.
 
-- Tabs: Zones and Dungeons. Lowest level first; your current zone in green.
+### 2. XP bar
+
+![XP bar](docs/tour/02-xp-bar.jpg)
+
+Your XP at a glance, drawn over the game's XP bar:
+
+- Purple: this level's XP.
+- Orange: the part from kills.
+- Green: ready quests, the XP you get when you hand them in.
+- Yellow: tracked quests not done yet.
+- Blue: rested bonus.
+
+Hover: XP from mobs and quests for this level, this zone and all time. Right-click: this table. Click: every zone and level you got XP in.
+
+### 3. Quests for you: the button
+
+![Minimap button](docs/tour/03-minimap-button.jpg)
+
+The scroll button by the minimap opens **Quests for you**: zones and dungeons with quests for your level.
+
+### 4. Quests for you: the list
+
+![Quests for you](docs/tour/04-quests-for-you.jpg)
+
+- Zones and dungeons, lowest level first; your current zone in green.
 - Each row: level range, number of quests, how many are already in your log.
-- Cogwheel: levels below and above your own to include. Questie's own level settings don't apply here.
-- Click a row: its quests. Click a quest: description, objectives, rewards, Wowhead link.
-- Right-click a row: open the zone on the world map.
-- Untick a row to dim it and move it to the bottom. Questie is not affected.
+- Colours: green easy, yellow your level, orange hard, red very hard.
+- Right-click a zone: open it on the world map.
+- Untick a row: it moves down to **Hidden zones**. Questie is not affected.
 - Capital cities are not listed; their quests go to the zone they send you to.
 
-## Quest details
+### 5. A zone's quests
 
-- Click a Questie quest icon on the world map or minimap. Ctrl-click works everywhere.
-- A Wowhead button next to the quest title in the quest log.
+![A zone's quests](docs/tour/05-a-zones-quests.jpg)
 
-## Quest tracker
+Click a zone: its quests open beside the list. "in log" means you already have that quest.
 
-- XP of every tracked quest in a column of its own, level with its title: right of the tracker when there is room there, else left of it. Green when ready to hand in, yellow when not.
-- Totals under the tracker: Ready and In progress.
-- Order: unfinished quests first, lowest level on top; ready quests below in the same order, dimmed, under a "Ready to turn in" line.
+### 6. Quest page
+
+![Quest page](docs/tour/06-quest-page.jpg)
+
+Click a quest: its page with objectives, description, rewards and a Wowhead link (Ctrl+C to copy).
+
+### 7. Level range
+
+![Level range](docs/tour/07-level-range.jpg)
+
+The cogwheel opens this box:
+
+- **Levels below**: how far under your level to look.
+- **Levels above**: how far over it.
+- **Show hidden quests**: bring back quests you hid in Questie.
+
+Only this window uses the range; Questie's level settings don't change it.
+
+### 8. Quests on the map
+
+![Quests on the map](docs/tour/08-quests-on-the-map.jpg)
+
+Click a quest icon on the world map or the minimap, even for a quest you haven't taken: its page opens with objectives, rewards and a Wowhead link. Ctrl-click works everywhere. The quest log also gets a Wowhead button next to the quest title.
+
+### 9. Quest tracker
+
+![Quest tracker](docs/tour/09-quest-tracker.jpg)
+
+- XP of every tracked quest, in a column of its own: green when ready to hand in, yellow when not.
+- Totals at the bottom: Ready and In progress.
+- Order: unfinished quests first, lowest level on top; ready quests below the green line, dimmed.
 - A quest with no objectives ("talk to", "deliver") counts as not done until handed in.
 
-## Mob tooltips
+### 10. Mob tooltips
 
-- Killed: kills of this mob for the quest so far, and their XP.
-- Left: kills still needed to finish the objective, and the XP they bring.
+![Mob tooltips](docs/tour/10-mob-tooltips.jpg)
+
+Hover a mob your quest needs:
+
+- **Killed**: kills for this quest so far, and their XP.
+- **Left**: kills still needed, and the XP they'll bring.
 - Drop chance from your own kills instead of the database figure, once you have killed the mob for the quest.
 
-## /way
+### 11. /way
 
-- `/way 57 55 note` — a star at those coordinates in your current zone.
-- Right-click a star to remove it. `/way clear` removes all.
-- An arrow points to the newest star, or to the pin you set on the game's map. Within 10 yards the mark is reached and removed.
-- Marks last until logout.
+![way](docs/tour/11-way.jpg)
 
-## Settings
+A guide or chat says "the cave is at 57, 55"?
 
-Esc → Options → AddOns → John Dezzer Adventurer Guide.
+1. Type `/way 57 55` (a note after the numbers is optional).
+2. A star appears on the map and minimap.
+3. An arrow leads you there, with the distance.
 
-- Kill XP bar.
-- XP of ready quests on the tracker.
-- Kills and XP to finish in mob tooltips.
-- Tracker order and dimming.
-- Reset window position.
-- Needed addons: whether Questie and QuestieDB are on.
+Right-click a star to remove it, `/way clear` removes all. The arrow also follows the pin you set on the game's map. The star goes away once you reach it; marks last until logout.
+
+### 12. Settings
+
+![Settings](docs/tour/12-settings.jpg)
+
+Esc → Options → AddOns → John Dezzer Adventurer Guide:
+
+- Turn each part on or off.
+- **Show intro again**: this tour. **Screenshot the intro**: the tour with a screenshot of every step.
+- **Needed addons**: whether Questie and QuestieDB are on.
 
 ## Requirements
 
-- Questie and QuestieDB. Without them the bar still works; zones, map clicks and mob tooltips stay empty.
+- WoW Forever.
+- Questie and QuestieDB.
 - Addon errors are printed in chat, so nothing fails silently.
