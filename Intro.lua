@@ -115,6 +115,8 @@ local function Sq(r, g, b)
 end
 local function Icon(path) return "|T" .. path .. ":15:15:0:-1|t" end
 local DOT = "  •  "
+-- The zone list's signs (QuestChain.lua): elite skull, dungeon eye.
+local function Mark(kind) return ns.MarkIcon and ns.MarkIcon(kind) or "" end
 local LEVELS = Sq(0.25, 0.75, 0.25) .. " easy   " .. Sq(1, 1, 0) .. " your level   "
 	.. Sq(1, 0.5, 0.25) .. " hard   " .. Sq(1, 0.1, 0.1) .. " very hard"
 
@@ -148,13 +150,25 @@ local STEPS = {
 		.. Icon("Interface\\Icons\\INV_Scroll_03") .. "  This button opens " .. White("Quests for you") .. ":\n"
 		.. "zones and dungeons with quests for your level." },
 	{ title = "Quests for you", zones = true,
-	  target = function() return Visible((Zones())) end,
-	  text = Gold("Quests for you") .. "\n"
-		.. DOT .. "zones and dungeons, lowest level first\n"
-		.. DOT .. "each row: levels, quests, how many are in your log\n\n"
-		.. LEVELS .. "\n\n"
-		.. Gold("Right-click") .. " a zone: open it on the world map.\n"
-		.. Icon("Interface\\Buttons\\UI-CheckBox-Check") .. " Untick a row: it moves down to " .. White("Hidden zones") .. "." },
+	  enter = function()
+		if ns.ShowZonesTab then ns.ShowZonesTab() end
+		if ns.ShowZonePreview then ns.ShowZonePreview(true) end
+	  end,
+	  leave = function() if ns.ShowZonePreview then ns.ShowZonePreview(false) end end,
+	  target = function()
+		local win = Visible((Zones()))
+		return win and { win, ns.ShowZonePreview and Visible(ns.ShowZonePreview(true)) }
+	  end,
+	  text = function()
+		return Gold("Quests for you") .. "\n"
+			.. White("Zones") .. " and " .. White("Dungeons") .. " tabs, lowest level first\n"
+			.. DOT .. "each row: levels, quests, how many are in your log\n"
+			.. DOT .. Mark("elite") .. " elite quests   " .. Mark("dungeon") .. " dungeon quests, or chains that lead to one\n\n"
+			.. LEVELS .. "\n\n"
+			.. Gold("Hover") .. " a zone: its quests beside the window, yours on a yellow band.\n"
+			.. Gold("Right-click") .. " a zone: open it on the world map.\n"
+			.. Icon("Interface\\Buttons\\UI-CheckBox-Check") .. " Untick a row: it moves down to " .. White("Hidden zones") .. "."
+	  end },
 	{ title = "A zone's quests", zones = true,
 	  enter = function() if ns.ShowFirstZoneQuests then ns.ShowFirstZoneQuests(true) end end,
 	  leave = function() if ns.ShowFirstZoneQuests then ns.ShowFirstZoneQuests(false) end end,
@@ -163,9 +177,30 @@ local STEPS = {
 		-- A quest page the player opened from the list is lit too.
 		return Visible(list) and { Visible(win), Visible(list), Visible(_G.QuestWowheadBox) }
 	  end,
-	  text = Gold("A zone's quests") .. "\n"
-		.. Gold("Click") .. " a zone: its quests open beside the list.\n\n"
-		.. Grey("\"in log\": you already have that quest.") },
+	  text = function()
+		return Gold("A zone's quests") .. "\n"
+			.. Gold("Click") .. " a zone: its quests open beside the list.\n"
+			.. DOT .. Mark("elite") .. " an elite (group) quest\n"
+			.. DOT .. Mark("dungeon") .. " a dungeon quest, or a chain that leads to one\n\n"
+			.. Grey("\"in log\": you already have that quest. A dungeon's own list has no signs.")
+	  end },
+	{ title = "Quest chains", zones = true,
+	  enter = function() if ns.ShowFirstChain then ns.ShowFirstChain(true) end end,
+	  leave = function()
+		if ns.ShowFirstChain then ns.ShowFirstChain(false) end
+		if ns.ShowFirstZoneQuests then ns.ShowFirstZoneQuests(false) end
+	  end,
+	  target = function()
+		local win, list = Zones()
+		local chain = ns.ChainFrame and Visible(ns.ChainFrame())
+		return chain and { Visible(win), Visible(list), chain }
+	  end,
+	  text = Gold("The whole chain") .. "\n"
+		.. Gold("Hover") .. " a quest that is part of a chain: every step of it opens beside the list.\n"
+		.. DOT .. Sq(1, 0.82, 0) .. " the quest you pointed at\n"
+		.. DOT .. Sq(0.3, 1, 0.3) .. " quests you have done\n"
+		.. DOT .. "on top: the dungeon the chain leads to\n\n"
+		.. Gold("Click") .. " a quest in it: its page." },
 	{ title = "Quest page", zones = true,
 	  enter = function()
 		if ns.ShowFirstZoneQuests then ns.ShowFirstZoneQuests(true) end
@@ -227,17 +262,29 @@ local STEPS = {
 		.. " quest icon on the world map or the minimap: its page opens, with objectives, rewards "
 		.. "and a Wowhead link (" .. White("Ctrl+C") .. " to copy)." },
 	{ title = "Quest tracker",
+	  enter = function()
+		ns.trackerTour = true
+		if ns.UpdateTrackerXP then pcall(ns.UpdateTrackerXP) end
+	  end,
+	  leave = function()
+		ns.trackerTour = nil
+		if ns.UpdateTrackerXP then pcall(ns.UpdateTrackerXP) end
+	  end,
 	  target = function()
 		local tr = Visible(_G.Questie_BaseFrame) or Visible(_G.ObjectiveTrackerFrame)
 		return tr and { tr,
 			Visible(_G.QuestKillXPTrackerColumn), Visible(_G.QuestKillXPTrackerColumn2) }
 	  end,
-	  text = Gold("Your quest tracker, sorted") .. "\n"
-		.. DOT .. "XP of every quest, in a column of its own\n"
-		.. DOT .. "totals at the bottom: " .. Sq(0.4, 1, 0.4) .. " Ready   " .. Sq(1, 0.82, 0) .. " In progress\n\n"
-		.. Gold("Order") .. "\n"
-		.. "  1.  unfinished quests, lowest level first\n"
-		.. "  2.  " .. "|cff66ff66Ready to turn in|r" .. ": below the green line, dimmed" },
+	  text = function()
+		return Gold("Your quest tracker, sorted") .. "\n"
+			.. DOT .. "XP of every quest, in a column of its own\n"
+			.. DOT .. Mark("elite") .. " elite quests   " .. Mark("dungeon") .. " dungeon quests, or chains that lead to one\n"
+			.. DOT .. "totals at the bottom: " .. Sq(0.4, 1, 0.4) .. " Ready   " .. Sq(1, 0.82, 0) .. " In progress\n\n"
+			.. Gold("Order") .. "\n"
+			.. "  1.  unfinished quests, lowest level first\n"
+			.. "  2.  " .. "|cff66ff66Ready to turn in|r" .. ": below the green line, dimmed"
+			.. ((ns.db and ns.db.trackerAlways) and "" or ("\n\n" .. Grey("The column shows while the mouse is over the tracker.")))
+	  end },
 	{ title = "Mob tooltips",
 	  enter = function() ExampleTooltip(true) end,
 	  leave = function() ExampleTooltip(false) end,
@@ -257,6 +304,12 @@ local STEPS = {
 		.. "  2.  " .. Icon("Interface\\TargetingFrame\\UI-RaidTargetingIcon_1") .. " a star appears on the map and minimap\n"
 		.. "  3.  this arrow leads you there, with the distance\n\n"
 		.. Grey("The star goes away once you reach it. An example star is set just east of you now.") },
+	{ title = "Mail",
+	  text = Gold("Sending stacks to an alt?") .. "\n"
+		.. "At a mailbox, on the " .. White("Send Mail") .. " tab:\n"
+		.. DOT .. White("Ctrl + left-click") .. " an item in your bags: it goes into the letter\n"
+		.. DOT .. White("Max") .. Grey(" (next to Send Money)") .. ": every other stack of the same item follows\n\n"
+		.. Grey("Bound items are skipped.") },
 	{ title = "Settings",
 	  enter = function() OpenSettings(true) end,
 	  leave = function() OpenSettings(false) end,

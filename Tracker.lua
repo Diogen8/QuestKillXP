@@ -387,7 +387,7 @@ local function UpdateTrackerXP()
 	local titleX                -- where the quest titles start
 	local gapTop, gapBot        -- the free space between the last quest in progress and the first ready one
 	local readyBlocks = {}      -- frames holding just one ready quest each (to move down)
-	local custom = DB.trackerAlways or trackHover
+	local custom = DB.trackerAlways or trackHover or ns.trackerTour   -- ns.trackerTour: the intro shows it
 	if tracker and tracker:IsVisible() and not DB.noTrackerXP and custom then
 		-- Every quest of the log with XP: green when it can be handed in,
 		-- yellow while not done (the tracker only lists tracked ones).
@@ -462,9 +462,25 @@ local function UpdateTrackerXP()
 				trackHolder.probe = probe
 			end
 			local widest = 0
+			-- The quest's signs before its XP (QuestChain.lua): elite skull,
+			-- dungeon eye; blanks of the same width keep the numbers in line.
+			-- No sign column at all when no tracked quest has one.
+			local anyMark = false
+			for _, t in ipairs(rows) do
+				if t.quest and ns.QuestMarks then
+					local e, d = ns.QuestMarks(t.quest.id, false)
+					t.quest.marked = (e or d) and true or false
+					anyMark = anyMark or t.quest.marked
+				end
+			end
 			for _, t in ipairs(rows) do
 				if t.quest then
-					probe:SetText(Num(t.quest.xp) .. " XP")
+					t.quest.mark = (anyMark and ns.QuestMark) and ns.QuestMark(t.quest.id, false) or ""
+				end
+			end
+			for _, t in ipairs(rows) do
+				if t.quest then
+					probe:SetText(t.quest.mark .. Num(t.quest.xp) .. " XP")
 					widest = math.max(widest, probe:GetStringWidth() or 0)
 				end
 			end
@@ -490,7 +506,7 @@ local function UpdateTrackerXP()
 			if r then
 				n = n + 1
 				local l = TrackLabel(n)
-				l:SetText(Num(r.xp) .. " XP")
+				l:SetText((r.mark or "") .. Num(r.xp) .. " XP")
 				l:SetJustifyH("LEFT")
 				if r.done then l:SetTextColor(0.4, 1, 0.4) else l:SetTextColor(1, 0.82, 0) end
 				l:SetAlpha((r.done and not DB.noTrackerSort) and 0.5 or 1)

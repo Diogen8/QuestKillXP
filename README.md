@@ -60,17 +60,28 @@ Click a zone: its quests open beside the list. "in log" means you already have t
 - A **skull** before a quest: an elite (group) quest.
 - A small **eye** (the dungeon finder's) before a quest: a dungeon quest, or a quest whose chain leads to a dungeon quest further on.
 - A dungeon's list has no signs: its quests are all dungeon quests.
-- Hover a quest that is part of a chain: a panel beside the list with the whole chain, each quest's step, your quest on a yellow band, done quests on a green band (as on the quest tracker). It stays while the mouse is on the quest or on the panel; click a quest in it for its description.
+- Hover a quest that is part of a chain: the chain opens beside the list (next step).
 
-### 6. Quest page
+### 6. Quest chains
 
-![Quest page](docs/tour/06-quest-page.jpg)
+![Quest chains](docs/tour/06-quest-chains.jpg)
+
+Hover a quest that is part of a chain: every step of the chain opens beside the list, numbered.
+
+- The quest you pointed at on a yellow band, quests you have done on a green band (as on the quest tracker), "in log" for the ones you have.
+- The skull and the eye as in the list.
+- On top: the dungeon the chain leads to ("Leads to …"), or "Dungeon quest: …" for a dungeon quest itself.
+- The panel stays while the mouse is on the quest or on the panel. Click a quest in it: its page.
+
+### 7. Quest page
+
+![Quest page](docs/tour/07-quest-page.jpg)
 
 Click a quest: its page with objectives, description, rewards and a Wowhead link (Ctrl+C to copy).
 
-### 7. Level range
+### 8. Level range
 
-![Level range](docs/tour/07-level-range.jpg)
+![Level range](docs/tour/08-level-range.jpg)
 
 The cogwheel opens this box:
 
@@ -80,24 +91,25 @@ The cogwheel opens this box:
 
 Only this window uses the range; Questie's level settings don't change it.
 
-### 8. Quests on the map
+### 9. Quests on the map
 
-![Quests on the map](docs/tour/08-quests-on-the-map.jpg)
+![Quests on the map](docs/tour/09-quests-on-the-map.jpg)
 
 Click a quest icon on the world map or the minimap, even for a quest you haven't taken: its page opens with objectives, rewards and a Wowhead link. Ctrl-click works everywhere. The quest log also gets a Wowhead button next to the quest title.
 
-### 9. Quest tracker
+### 10. Quest tracker
 
-![Quest tracker](docs/tour/09-quest-tracker.jpg)
+![Quest tracker](docs/tour/10-quest-tracker.jpg)
 
 - XP of every tracked quest, in a column of its own: green when ready to hand in, yellow when not.
+- Before the XP, the same signs as in a zone's quest list: the **skull** for an elite quest, the **eye** for a dungeon quest or a chain that leads to one.
 - Totals at the bottom: Ready and In progress.
 - Order: unfinished quests first, lowest level on top; ready quests below the green line, dimmed.
 - A quest with no objectives ("talk to", "deliver") counts as not done until handed in.
 
-### 10. Mob tooltips
+### 11. Mob tooltips
 
-![Mob tooltips](docs/tour/10-mob-tooltips.jpg)
+![Mob tooltips](docs/tour/11-mob-tooltips.jpg)
 
 Hover a mob your quest needs:
 
@@ -105,9 +117,9 @@ Hover a mob your quest needs:
 - **Left**: kills still needed, and the XP they'll bring.
 - Drop chance from your own kills instead of the database figure, once you have killed the mob for the quest.
 
-### 11. /way
+### 12. /way
 
-![way](docs/tour/11-way.jpg)
+![way](docs/tour/12-way.jpg)
 
 A guide or chat says "the cave is at 57, 55"?
 
@@ -117,22 +129,24 @@ A guide or chat says "the cave is at 57, 55"?
 
 Right-click a star to remove it, `/way clear` removes all. The arrow also follows the pin you set on the game's map. The star goes away once you reach it; marks last until logout.
 
-### 12. Settings
+### 13. Mail
 
-![Settings](docs/tour/12-settings.jpg)
+![Mail](docs/tour/13-mail.jpg)
+
+Sending cloth or ore to an alt means dragging stacks into the letter one by one, slot after slot. Two shortcuts on the Send Mail tab:
+
+- **Ctrl + left-click** an item in your bags: it goes straight into the first free slot of the letter. No dragging. If the Inbox tab is open, it switches to Send Mail.
+- **Max** (under the attachments, next to "Send Money"): put one stack in, press Max, and every other stack of the same item follows until the slots are full. Bound items are skipped.
+
+### 14. Settings
+
+![Settings](docs/tour/14-settings.jpg)
 
 Esc → Options → AddOns → John Dezzer's Adventurer Assistant:
 
 - Turn each part on or off.
 - **Show intro again**: this tour. **Screenshot the intro**: the tour with a screenshot of every step.
 - **Needed addons**: whether Questie and QuestieDB are on.
-
-## Mail
-
-Sending cloth or ore to an alt means dragging stacks into the letter one by one, slot after slot. Two shortcuts on the Send Mail tab:
-
-- **Ctrl + left-click** an item in your bags: it goes straight into the first free slot of the letter. No dragging. If the Inbox tab is open, it switches to Send Mail.
-- **Max** (under the attachments, next to "Send Money"): put one stack in, press Max, and every other stack of the same item follows until the slots are full. Bound items are skipped.
 
 ## Requirements
 
