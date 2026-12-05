@@ -573,9 +573,9 @@ end
 -- For the zone table's count columns: elite (true/false), has the eye
 -- (true/false): a dungeon quest or one whose chain leads to one, as the
 -- lists show it (user: the eye column was empty next to quests with eyes).
-function ns.QuestFlags(q)
+function ns.QuestFlags(q, inDungeonList)
 	local ok, elite, dungeon = pcall(function()
-		local e, kind = Kinds(q, false)
+		local e, kind = Kinds(q, inDungeonList)   -- Dungeons tab: no eyes there, so none counted
 		return e, kind ~= nil
 	end)
 	if not ok then
