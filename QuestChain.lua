@@ -570,13 +570,13 @@ function ns.QuestMarks(q, inDungeonList)
 	return elite, dungeon
 end
 
--- For the zone table's count columns: elite (true/false), a dungeon quest
--- itself (true/false; not the "leads" ones). No chain walk, so it stays cheap.
+-- For the zone table's count columns: elite (true/false), has the eye
+-- (true/false): a dungeon quest or one whose chain leads to one, as the
+-- lists show it (user: the eye column was empty next to quests with eyes).
 function ns.QuestFlags(q)
 	local ok, elite, dungeon = pcall(function()
-		local qdb, zdb = Mods()
-		if not qdb then return false, false end
-		return Elite(qdb, q), Direct(qdb, zdb, q) and true or false
+		local e, kind = Kinds(q, false)
+		return e, kind ~= nil
 	end)
 	if not ok then
 		Report(elite)

@@ -44,7 +44,7 @@ The scroll button by the minimap opens **Quests for you**: zones and dungeons wi
 ![Quests for you](docs/tour/04-quests-for-you.jpg)
 
 - **Zones** and **Dungeons** tabs at the top; zones and dungeons, lowest level first; your current zone in green.
-- Each row: level range, number of quests, how many of them are elite (skull column) and in a dungeon (eye column), how many are already in your log.
+- Each row: level range, number of quests, how many of them are elite (skull column) and how many have the eye, in a dungeon or leading to one (eye column), how many are already in your log.
 - Colours: green easy, yellow your level, orange hard, red very hard.
 - Hover a zone: its quests in a small table beside the window, the ones in your log on a yellow band.
 - Right-click a zone: open it on the world map.
