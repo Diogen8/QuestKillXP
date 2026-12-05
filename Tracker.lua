@@ -243,32 +243,33 @@ end
 -- DB.noTrackerGrip: no grip.
 local grip
 local gripSizing = false     -- the grip is being dragged
-local gameHeight             -- the tracker's height as the game had it, for a reset
 local MIN_H = 120
 
--- The game's tracker to the height (nil: back to the game's own).
+-- The game's tracker to the height (nil: back to the game's own). Its own
+-- UpdateHeight ignores Edit Mode's height while the tracker stands in its
+-- default place and stretches it to the bottom of the screen (seen in game
+-- 2026-12-05: editModeHeight 800 changed nothing), so the frame's height
+-- is set here; a new height lays the tracker out again (OnSizeChanged).
+-- After the game's own UpdateHeight ours is put back (hook below).
 local function ApplyTrackerHeight(h)
 	local f = _G.ObjectiveTrackerFrame
 	if not f or (InCombatLockdown and InCombatLockdown()) then return false end
-	if gameHeight == nil then gameHeight = f.editModeHeight or f:GetHeight() end
-	h = h or gameHeight
-	if not h then return false end
-	-- The tracker lays itself out to editModeHeight (Edit Mode's "Height");
-	-- without that field, the frame's own height.
-	if f.editModeHeight ~= nil then f.editModeHeight = h end
-	if f.UpdateHeight then
-		pcall(f.UpdateHeight, f)
-	elseif type(_G.ObjectiveTracker_UpdateHeight) == "function" then
-		pcall(_G.ObjectiveTracker_UpdateHeight)
-	else
+	if h then
 		pcall(f.SetHeight, f, h)
-	end
-	if f.Update then
-		pcall(f.Update, f)
-	elseif type(_G.ObjectiveTracker_Update) == "function" then
-		pcall(_G.ObjectiveTracker_Update)
+	elseif f.UpdateHeight then
+		pcall(f.UpdateHeight, f)
 	end
 	return true
+end
+
+do
+	local f = _G.ObjectiveTrackerFrame
+	if f and f.UpdateHeight and hooksecurefunc then
+		hooksecurefunc(f, "UpdateHeight", function(self)
+			local h = DB.trackerHeight
+			if h and not (InCombatLockdown and InCombatLockdown()) then pcall(self.SetHeight, self, h) end
+		end)
+	end
 end
 
 -- The height the cursor asks for: from the tracker's top down to the cursor.
@@ -325,10 +326,10 @@ local function MakeGrip()
 	end)
 	grip:SetScript("OnClick", function()
 		if InCombatLockdown and InCombatLockdown() then return end
-		if ApplyTrackerHeight(nil) then
-			DB.trackerHeight = nil
-			if ns.UpdateTrackerXP then pcall(ns.UpdateTrackerXP) end
-		end
+		-- Cleared first: the hook on the game's UpdateHeight would put it back.
+		DB.trackerHeight = nil
+		ApplyTrackerHeight(nil)
+		if ns.UpdateTrackerXP then pcall(ns.UpdateTrackerXP) end
 	end)
 	grip:SetScript("OnEnter", GripTooltip)
 	grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
