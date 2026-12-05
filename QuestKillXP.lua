@@ -1953,10 +1953,14 @@ local function MakeOptions()
 	local hoverCb = Check(shiftCb, "Tracker: show XP column and totals only on mouse-over",
 		function() return not DB.trackerAlways end,
 		function(v) DB.trackerAlways = not v; UpdateTrackerXP() end)
+	-- The grip in the tracker's corner that sets its height (Tracker.lua).
+	local gripCb = Check(hoverCb, "Tracker: resize grip in the corner (drag: height, right-click: reset)",
+		function() return not DB.noTrackerGrip end,
+		function(v) DB.noTrackerGrip = not v; UpdateTrackerXP() end)
 
 	local reset = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
 	reset:SetSize(120, 22)
-	reset:SetPoint("TOPLEFT", hoverCb, "BOTTOMLEFT", 2, -10)
+	reset:SetPoint("TOPLEFT", gripCb, "BOTTOMLEFT", 2, -10)
 	reset:SetText("Reset position")
 	reset:SetScript("OnClick", function()
 		DB.pos, DB.dmgPos = nil, nil

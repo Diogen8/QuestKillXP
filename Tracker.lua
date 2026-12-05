@@ -233,6 +233,137 @@ local function ShownTracker()
 	return _G.ObjectiveTrackerFrame, false
 end
 
+-- ------------------------------------------------------------ tracker height
+-- A grip in the tracker's bottom right corner (user, 2026-12-05: like the
+-- damage meter's): drag it to set the game's tracker height; quests that
+-- do not fit are hidden by the game, as when it runs out of room. Shown
+-- with our look (mouse over the tracker); not for Questie's tracker (it
+-- has a sizer of its own); out of combat only (the tracker holds quest item
+-- buttons). DB.trackerHeight: the height set (nil: the game's own);
+-- DB.noTrackerGrip: no grip.
+local grip
+local gripSizing = false     -- the grip is being dragged
+local gameHeight             -- the tracker's height as the game had it, for a reset
+local MIN_H = 120
+
+-- The game's tracker to the height (nil: back to the game's own).
+local function ApplyTrackerHeight(h)
+	local f = _G.ObjectiveTrackerFrame
+	if not f or (InCombatLockdown and InCombatLockdown()) then return false end
+	if gameHeight == nil then gameHeight = f.editModeHeight or f:GetHeight() end
+	h = h or gameHeight
+	if not h then return false end
+	-- The tracker lays itself out to editModeHeight (Edit Mode's "Height");
+	-- without that field, the frame's own height.
+	if f.editModeHeight ~= nil then f.editModeHeight = h end
+	if f.UpdateHeight then
+		pcall(f.UpdateHeight, f)
+	elseif type(_G.ObjectiveTracker_UpdateHeight) == "function" then
+		pcall(_G.ObjectiveTracker_UpdateHeight)
+	else
+		pcall(f.SetHeight, f, h)
+	end
+	if f.Update then
+		pcall(f.Update, f)
+	elseif type(_G.ObjectiveTracker_Update) == "function" then
+		pcall(_G.ObjectiveTracker_Update)
+	end
+	return true
+end
+
+-- The height the cursor asks for: from the tracker's top down to the cursor.
+local function HeightAtCursor()
+	local f = _G.ObjectiveTrackerFrame
+	local top = f and f:GetTop()
+	if not top then return nil end
+	local _, y = GetCursorPosition()
+	y = y / f:GetEffectiveScale()
+	local maxH = top - 10 / f:GetEffectiveScale()
+	return math.max(MIN_H, math.min(top - y + 6, maxH))
+end
+
+local function GripTooltip(self)
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:AddLine("|cff33ff33Drag|r: resize the tracker's height", 1, 1, 1)
+	GameTooltip:AddLine("|cff33ff33Right-click|r: the game's height back", 1, 1, 1)
+	if InCombatLockdown and InCombatLockdown() then
+		GameTooltip:AddLine("Not in combat", 1, 0.3, 0.3)
+	end
+	GameTooltip:Show()
+end
+
+local function MakeGrip()
+	grip = CreateFrame("Button", nil, UIParent)
+	grip:SetSize(16, 16)
+	grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+	grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+	grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+	grip:RegisterForClicks("RightButtonUp")
+	grip:Hide()
+	local wait = 0
+	local function Sizing(_, elapsed)
+		wait = wait + elapsed
+		if wait < 0.1 then return end
+		wait = 0
+		local h = HeightAtCursor()
+		if h and ApplyTrackerHeight(h) then
+			DB.trackerHeight = h
+			if ns.UpdateTrackerXP then pcall(ns.UpdateTrackerXP) end
+		end
+	end
+	grip:SetScript("OnMouseDown", function(self, button)
+		if button ~= "LeftButton" or (InCombatLockdown and InCombatLockdown()) then return end
+		gripSizing = true
+		wait = 0.1
+		self:SetScript("OnUpdate", Sizing)
+	end)
+	grip:SetScript("OnMouseUp", function(self, button)
+		if button ~= "LeftButton" or not gripSizing then return end
+		Sizing(self, 1)
+		self:SetScript("OnUpdate", nil)
+		gripSizing = false
+	end)
+	grip:SetScript("OnClick", function()
+		if InCombatLockdown and InCombatLockdown() then return end
+		if ApplyTrackerHeight(nil) then
+			DB.trackerHeight = nil
+			if ns.UpdateTrackerXP then pcall(ns.UpdateTrackerXP) end
+		end
+	end)
+	grip:SetScript("OnEnter", GripTooltip)
+	grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+-- The grip in the corner of the area the mouse counts as over the tracker
+-- (inside it, so pointing at the grip keeps our look on).
+local function PlaceGrip(show, area)
+	if not show or not area or DB.noTrackerGrip then
+		if grip and not gripSizing then grip:Hide() end
+		return
+	end
+	if not grip then MakeGrip() end
+	local f = _G.ObjectiveTrackerFrame
+	grip:SetFrameStrata(f and f:GetFrameStrata() or "MEDIUM")
+	grip:SetFrameLevel((f and f:GetFrameLevel() or 0) + 20)
+	grip:ClearAllPoints()
+	grip:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", area[2] - 2, area[4] + 2)
+	grip:Show()
+end
+
+-- The saved height again after login and after Edit Mode lays the tracker
+-- out with its own; once more after a fight if it came during one.
+do
+	local ev = CreateFrame("Frame")
+	ev:RegisterEvent("PLAYER_ENTERING_WORLD")
+	ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+	pcall(ev.RegisterEvent, ev, "EDIT_MODE_LAYOUTS_UPDATED")
+	ev:SetScript("OnEvent", function()
+		C_Timer.After(1, function()
+			if DB.trackerHeight then ApplyTrackerHeight(DB.trackerHeight) end
+		end)
+	end)
+end
+
 local function UpdateTrackerXP()
 	local tracker, isQuestie = ShownTracker()
 	local n = 0
@@ -856,6 +987,7 @@ local function UpdateTrackerXP()
 			end
 		end
 	end
+	PlaceGrip(custom and not isQuestie and tracker and tracker:IsVisible() and not DB.noTrackerXP, trackArea)
 	-- Ready quests a row down for the "In progress" row; once moved, all is
 	-- measured again (our labels follow the moved lines).
 	local want = (stripShown and not DB.noReadyShift) and readyBlocks or {}
@@ -942,8 +1074,8 @@ do
 		wait = wait + elapsed
 		if wait < 0.1 then return end
 		wait = 0
-		local inside = false
-		if not DB.trackerAlways and trackArea then
+		local inside = gripSizing   -- dragging the grip: still over the tracker
+		if not inside and not DB.trackerAlways and trackArea then
 			local x, y = GetCursorPosition()
 			local s = UIParent:GetEffectiveScale()
 			x, y = x / s, y / s
