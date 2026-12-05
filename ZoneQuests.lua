@@ -840,7 +840,8 @@ function FillZones()
 		r.inLog:SetText(z.taken > 0 and z.taken or "")
 		local elite, dungeon = 0, 0
 		for _, q in ipairs(z.quests) do
-			local e, d = ns.QuestFlags and ns.QuestFlags(q.id, z.dungeon)
+			local e, d   -- not "ns.QuestFlags and ns.QuestFlags(...)": an and keeps only the first value, the eye was lost
+			if ns.QuestFlags then e, d = ns.QuestFlags(q.id, z.dungeon) end
 			if e then elite = elite + 1 end
 			if d then dungeon = dungeon + 1 end
 		end
