@@ -827,10 +827,13 @@ local function UpdateTrackerXP()
 				local fb = trackTotal and trackTotal.plate and trackTotal.plate:IsShown()
 					and trackTotal.plate:GetBottom() or (lowest or tt) - 10
 				trackArea = { bandL or tl, math.max(bandR or tr, tr), tt, fb }
-			elseif not custom then
+			else
+				-- Plain, or our look with no XP lines (list collapsed, or no
+				-- tracked quest matched): still an area, else the hover poll
+				-- sees the mouse "outside" and the look flips every 0.1 s.
 				local _, _, _, low = SumsOnly(tracker)
 				local off = trackHolder and trackHolder.lastCol and trackHolder.lastCol[1] or -40
-				trackArea = { tl + math.min(0, off), tr, tt, (low or tt) - 10 }
+				trackArea = { math.min(bandL or tl, tl + math.min(0, off)), math.max(bandR or tr, tr), tt, (low or tt) - 10 }
 			end
 		end
 	end
