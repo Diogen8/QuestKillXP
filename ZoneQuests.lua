@@ -831,7 +831,7 @@ end
 
 -- Zones / Dungeons: two tab buttons, a box round each, the chosen one filled
 -- gold (user: grey text on the title band was hard to read and did not look
--- like a switch). Colours set in FillZones (SetZoneTab).
+-- like a switch). Colours set in FillZones.
 local function ZoneTab(text, mode)
 	local b = CreateFrame("Button", nil, zoneWin)
 	b.bg = b:CreateTexture(nil, "BACKGROUND")
