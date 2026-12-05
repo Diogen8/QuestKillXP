@@ -1912,8 +1912,7 @@ local function MakeOptions()
 	head:SetPoint("TOPLEFT", 16, -16)
 	head:SetText("John Dezzer Adventurer Guide")
 
-	-- The damage table is personal (DB.personal): no switch here. An empty
-	-- anchor keeps the checkboxes below in place.
+	-- An empty anchor under the heading; the checkboxes hang below it.
 	local cb = CreateFrame("Frame", nil, f)
 	cb:SetSize(1, 1)
 	cb:SetPoint("TOPLEFT", head, "BOTTOMLEFT", -2, -10)
@@ -1929,7 +1928,15 @@ local function MakeOptions()
 		c:SetChecked(get())
 		return c
 	end
-	local barCb = Check(cb, "Kill XP bar", function() return not DB.noBar end,
+	-- The damage table (DB.personal.damage): on or off here too. Its fights are
+	-- still read while it is hidden, so it is up to date when shown again.
+	local dmgCb = Check(cb, "Damage table", function() return DB.personal and DB.personal.damage and true or false end,
+		function(v)
+			if type(DB.personal) ~= "table" then DB.personal = {} end
+			DB.personal.damage = v
+			if ns.UpdateDamage then ns.UpdateDamage() end
+		end)
+	local barCb = Check(dmgCb, "Kill XP bar", function() return not DB.noBar end,
 		function(v) DB.noBar = not v; PlaceKillBar(); UpdateKillBar() end)
 	local trackCb = Check(barCb, "XP of ready quests on the tracker", function() return not DB.noTrackerXP end,
 		function(v) DB.noTrackerXP = not v; UpdateTrackerXP() end)
