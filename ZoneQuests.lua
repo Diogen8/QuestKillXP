@@ -51,6 +51,7 @@ local function LevelHex(level, questId)
 	end
 	return ("|cff%02x%02x%02x"):format(math.floor(r * 255), math.floor(g * 255), math.floor(b * 255))
 end
+ns.LevelHex = LevelHex   -- QuestChain.lua: the chain tooltip
 
 local function OnQuest(q)
 	if C_QuestLog and C_QuestLog.IsOnQuest then return Try(C_QuestLog.IsOnQuest, q) and true or false end
@@ -120,6 +121,7 @@ local function QuestDestination(q, qdb, zdb)
 	end
 	return best
 end
+ns.QuestDestination = QuestDestination   -- QuestChain.lua: is it a dungeon quest
 
 -- Two lists (zones, dungeons) of { name, min, max, taken, quests = {...} },
 -- lowest level first; nil when Questie's data is not there.
@@ -221,44 +223,45 @@ local function CollectQuestZones()
 	return zones, dungeons
 end
 
-local function ZoneRowTip(self)
-	local z = self.zone
-	if not z then return end
-	-- The clickable quest list is open beside the table: no tooltip over it.
-	if zoneWin and zoneWin.quests and zoneWin.quests:IsShown() then return end
-	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	GameTooltip:AddLine(z.name)
-	GameTooltip:AddLine("Click: quest list with details   Right-click: map", 0.5, 0.8, 1)
-	local shown = 0
-	for _, q in ipairs(z.quests) do
-		shown = shown + 1
-		if shown > 30 then
-			GameTooltip:AddLine(("... %d more"):format(#z.quests - 30), 0.6, 0.6, 0.6)
-			break
-		end
-		GameTooltip:AddDoubleLine(LevelHex(q.level, q.id) .. "[" .. q.level .. "] " .. q.name .. "|r",
-			q.taken and "in log" or "", 1, 1, 1, 0.6, 0.6, 0.6)
-	end
-	GameTooltip:Show()
-end
+-- The hover preview of a zone's quests: a small table beside the list (defined below RowGrid).
+local ZoneRowTip, ZoneTipHide
 
--- The table's columns, in x from the list's left edge (ZT_W wide): zone | levels | quests | in log.
+-- The table's columns, in x from the list's left edge (ZT_W wide): zone | levels | quests | elite | dungeon | in log.
+-- Elite and dungeon: how many of the zone's quests for you are elite or in a dungeon (user, 2026-12-05).
 -- Sizes and grid as the Experience window (user, 2026-11-28; drawn 1.5x before).
 -- Columns wider than the text by a margin each side; rows 20 so the text
 -- has room above and below to the lines (at 15 it touched them: user).
-local ZT_W, ZT_ROW, ZT_HEAD = 384, 20, 22
-local ZT_SPLIT = { 184, 272, 328 }      -- the column borders
+local ZT_W, ZT_ROW, ZT_HEAD = 440, 20, 22
+local ZT_SPLIT = { 184, 272, 328, 356, 384 }      -- the column borders
 local ZT_LVL_MID = (ZT_SPLIT[1] + ZT_SPLIT[2]) / 2
 local ZT_LINE = { 0.6, 0.45, 0.15, 0.45 }
 
 -- Thin vertical lines on the column borders and both edges of a row (or the header).
 local function ColumnLines(f)
-	for _, x in ipairs({ 0, ZT_SPLIT[1], ZT_SPLIT[2], ZT_SPLIT[3], ZT_W - 1 }) do
+	f.colLines = {}
+	for _, x in ipairs({ 0, ZT_SPLIT[1], ZT_SPLIT[2], ZT_SPLIT[3], ZT_SPLIT[4], ZT_SPLIT[5], ZT_W - 1 }) do
 		local l = f:CreateTexture(nil, "BORDER")
 		l:SetColorTexture(unpack(ZT_LINE))
 		l:SetWidth(1)
 		l:SetPoint("TOPLEFT", f, "TOPLEFT", x, 0)
 		l:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", x, 0)
+		f.colLines[#f.colLines + 1] = l
+	end
+end
+
+-- The Dungeons tab has no elite and eye columns (user: quests in dungeons are
+-- dungeon quests, no signs needed): their two inner lines go, "In log" takes
+-- their room.
+local function TableCompact(f, inLog, compact)
+	if f.colLines then
+		f.colLines[5]:SetShown(not compact)
+		f.colLines[6]:SetShown(not compact)
+	end
+	if inLog then
+		local x1 = compact and ZT_SPLIT[3] or ZT_SPLIT[5]
+		inLog:ClearAllPoints()
+		inLog:SetPoint("LEFT", f, "LEFT", x1, 0)
+		inLog:SetWidth(ZT_W - x1)
 	end
 end
 
@@ -362,7 +365,152 @@ local function SetFoldIcon(t, folded)
 	t:SetText(folded and "+" or "-")
 end
 
-local QL_W, QL_LINE, QL_MAX = 270, 16, 22   -- list width, line height, lines before it scrolls
+-- Rows as tall as the zone table's, with its lines (user: the quest list and
+-- the chain panel the same height and borders as the table on the left).
+local QL_W, QL_LINE, QL_MAX = 290, ZT_ROW, 22   -- list width, line height, lines before it scrolls
+
+-- The table's grid on a row: a line under it, both side edges, and a stripe
+-- (shown on every other row by the caller). Also for QuestChain.lua.
+local function RowGrid(f)
+	f.stripe = f:CreateTexture(nil, "BACKGROUND", nil, 0)
+	f.stripe:SetAllPoints(f)
+	f.stripe:SetColorTexture(1, 1, 1, 0.06)
+	f.stripe:Hide()
+	local under = f:CreateTexture(nil, "BORDER")
+	under:SetColorTexture(unpack(ZT_LINE))
+	under:SetHeight(1)
+	under:SetPoint("BOTTOMLEFT")
+	under:SetPoint("BOTTOMRIGHT")
+	for _, side in ipairs({ "LEFT", "RIGHT" }) do
+		local l = f:CreateTexture(nil, "BORDER")
+		l:SetColorTexture(unpack(ZT_LINE))
+		l:SetWidth(1)
+		l:SetPoint("TOP" .. side)
+		l:SetPoint("BOTTOM" .. side)
+	end
+end
+ns.RowGrid, ns.ROW_H = RowGrid, ZT_ROW
+
+-- Hover a zone: its quests as a table beside the window (user: row height,
+-- borders and the look of the tables, not a plain tooltip). Only to look at:
+-- a click on the zone opens the clickable list.
+local TIP_W, TIP_MAX = 300, 30
+local zoneTip
+
+local function TipRow(i)
+	local r = zoneTip.rows[i]
+	if r then return r end
+	r = CreateFrame("Frame", nil, zoneTip)
+	r:SetHeight(ZT_ROW)
+	r:SetPoint("TOPLEFT", zoneTip, "TOPLEFT", 8, -44 - (i - 1) * ZT_ROW)
+	r:SetPoint("TOPRIGHT", zoneTip, "TOPRIGHT", -8, -44 - (i - 1) * ZT_ROW)
+	r.band = r:CreateTexture(nil, "BACKGROUND", nil, 1)
+	r.band:SetAllPoints(r)
+	r.band:SetColorTexture(1, 0.82, 0.1, 0.12)   -- in your log: the tracker's yellow
+	RowGrid(r)
+	r.elite = r:CreateTexture(nil, "ARTWORK")
+	r.elite:SetSize(ZT_ROW, ZT_ROW)
+	r.elite:SetPoint("LEFT", 2, 0)
+	r.dungeon = r:CreateTexture(nil, "ARTWORK")
+	r.dungeon:SetSize(ZT_ROW, ZT_ROW)
+	r.dungeon:SetPoint("LEFT", 22, 0)
+	r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.text:SetPoint("LEFT", 46, 0)
+	r.text:SetPoint("RIGHT", -44, 0)
+	r.text:SetJustifyH("LEFT")
+	r.text:SetWordWrap(false)
+	r.log = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.log:SetPoint("RIGHT", -4, 0)
+	r.log:SetTextColor(0.75, 0.75, 0.75)
+	zoneTip.rows[i] = r
+	return r
+end
+
+local function MakeZoneTip()
+	zoneTip = CreateFrame("Frame", nil, UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+	zoneTip:SetFrameStrata("TOOLTIP")
+	zoneTip:SetClampedToScreen(true)
+	zoneTip:SetWidth(TIP_W)
+	if zoneTip.SetBackdrop then
+		zoneTip:SetBackdrop({
+			bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+			tile = true, tileSize = 16, edgeSize = 12,
+			insets = { left = 3, right = 3, top = 3, bottom = 3 },
+		})
+		zoneTip:SetBackdropColor(0, 0, 0, 0.92)
+		zoneTip:SetBackdropBorderColor(0.4, 0.4, 0.4, 0.9)
+	end
+	zoneTip.title = zoneTip:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	zoneTip.title:SetPoint("TOPLEFT", 10, -10)
+	zoneTip.title:SetWidth(TIP_W - 20)
+	zoneTip.title:SetJustifyH("LEFT")
+	zoneTip.title:SetWordWrap(false)
+	zoneTip.hint = zoneTip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	zoneTip.hint:SetPoint("TOPLEFT", 10, -28)
+	zoneTip.hint:SetTextColor(0.5, 0.8, 1)
+	zoneTip.hint:SetText("Click: quest list   Right-click: map")
+	zoneTip.rows = {}
+	if zoneWin then zoneWin:HookScript("OnHide", function() zoneTip:Hide() end) end
+	zoneTip:Hide()
+end
+
+function ZoneTipHide()
+	if zoneTip then zoneTip:Hide() end
+end
+
+function ZoneRowTip(self)
+	local z = self.zone
+	if not z then return end
+	-- The clickable quest list is open beside the table: no preview over it.
+	if zoneWin and zoneWin.quests and zoneWin.quests:IsShown() then return end
+	if not zoneTip then MakeZoneTip() end
+	GameTooltip:Hide()
+	zoneTip.title:SetText(z.name)
+	local n = math.min(#z.quests, TIP_MAX)
+	local more = #z.quests - n
+	for i = 1, n do
+		local q, r = z.quests[i], TipRow(i)
+		r.text:ClearAllPoints()
+		r.text:SetPoint("LEFT", z.dungeon and 6 or 46, 0)
+		r.text:SetPoint("RIGHT", -44, 0)
+		if z.dungeon then
+			r.elite:Hide()
+			r.dungeon:Hide()
+		elseif ns.SetQuestMarks then
+			ns.SetQuestMarks(r.elite, r.dungeon, q.id, z.dungeon)
+		end
+		r.text:SetText(LevelHex(q.level, q.id) .. "[" .. q.level .. "] " .. q.name .. "|r")
+		r.log:SetText(q.taken and "in log" or "")
+		r.band:SetShown(q.taken and true or false)
+		r.stripe:SetShown(i % 2 == 0 and not q.taken)
+		r:Show()
+	end
+	local shown = n
+	if more > 0 then
+		shown = n + 1
+		local r = TipRow(shown)
+		r.elite:Hide()
+		r.dungeon:Hide()
+		r.text:SetText(("|cff999999... %d more|r"):format(more))
+		r.log:SetText("")
+		r.band:Hide()
+		r.stripe:SetShown(shown % 2 == 0)
+		r:Show()
+	end
+	for i = shown + 1, #zoneTip.rows do zoneTip.rows[i]:Hide() end
+	zoneTip:SetHeight(44 + math.max(1, shown) * ZT_ROW + 10)
+	-- Beside the window, where the quest list opens.
+	zoneTip:ClearAllPoints()
+	local right = zoneWin:GetRight()
+	local screen = UIParent:GetWidth() * UIParent:GetEffectiveScale() / zoneWin:GetEffectiveScale()
+	if right and right + TIP_W + 2 > screen then
+		zoneTip:SetPoint("TOPRIGHT", zoneWin, "TOPLEFT", -2, 0)
+	else
+		zoneTip:SetPoint("TOPLEFT", zoneWin, "TOPRIGHT", 2, 0)
+	end
+	zoneTip:Show()
+end
 
 local function MakeZoneQuests()
 	local p = CreateFrame("Frame", nil, zoneWin, BackdropTemplateMixin and "BackdropTemplate" or nil)
@@ -402,6 +550,7 @@ local function MakeZoneQuests()
 	content:SetSize(QL_W - 16, 10)
 	scroll:SetScrollChild(content)
 	p.scroll, p.content, p.lines = scroll, content, {}
+	p:HookScript("OnHide", function() ns.HideQuestChain() end)
 	p:Hide()
 	return p
 end
@@ -415,10 +564,11 @@ local function QuestHead(p, i)
 	if h then return h end
 	h = CreateFrame("Button", nil, p.content)
 	h:SetHeight(QL_LINE)
-	h:SetHighlightTexture("Interface\QuestFrame\UI-QuestTitleHighlight", "ADD")
+	h:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 	local bg = h:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints(h)
 	bg:SetColorTexture(0.45, 0.32, 0.08, 0.35)
+	RowGrid(h)
 	h.fold = FoldIcon(h)
 	h.fold:SetPoint("LEFT", 3, 0)
 	h.text = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -438,6 +588,7 @@ local function QuestLine(p, i)
 	b = CreateFrame("Button", nil, p.content)
 	b:SetHeight(QL_LINE)
 	b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	RowGrid(b)
 	-- Ticked: in "Quests"; unticked: down in "Hidden", faded (user: as the zones).
 	b.check = CreateFrame("CheckButton", nil, b, "UICheckButtonTemplate")
 	b.check:SetSize(14, 14)
@@ -449,8 +600,16 @@ local function QuestLine(p, i)
 		DB.questOff[b.quest] = (not self:GetChecked()) or nil
 		if p.zone then FillZoneQuests(p.zone) end
 	end)
+	-- Two mark columns (QuestChain.lua): elite skull, dungeon sign; empty
+	-- ones keep their room, so the names stay in line (user).
+	b.elite = b:CreateTexture(nil, "ARTWORK")
+	b.elite:SetSize(QL_LINE, QL_LINE)
+	b.elite:SetPoint("LEFT", 18, 0)
+	b.dungeon = b:CreateTexture(nil, "ARTWORK")
+	b.dungeon:SetSize(QL_LINE, QL_LINE)
+	b.dungeon:SetPoint("LEFT", 38, 0)
 	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	b.text:SetPoint("LEFT", 20, 0)
+	b.text:SetPoint("LEFT", 60, 0)
 	b.text:SetPoint("RIGHT", -40, 0)
 	b.text:SetJustifyH("LEFT")
 	b.text:SetWordWrap(false)
@@ -460,6 +619,11 @@ local function QuestLine(p, i)
 	b:SetScript("OnClick", function(self)
 		local show = _G.QuestKillXP_ShowQuest
 		if self.quest and type(show) == "function" then show(self.quest) end
+	end)
+	-- Its quest chain in a panel beside the list (QuestChain.lua); the panel
+	-- hides itself once the mouse is off both.
+	b:SetScript("OnEnter", function(self)
+		if self.quest then ns.ShowQuestChain(self, self.quest, p.zone and p.zone.dungeon, p) end
 	end)
 	p.lines[i] = b
 	return b
@@ -497,10 +661,21 @@ function FillZoneQuests(z)
 					b:ClearAllPoints()
 					b:SetPoint("TOPLEFT", p.content, "TOPLEFT", 0, -y)
 					b:SetPoint("TOPRIGHT", p.content, "TOPRIGHT", 0, -y)
+					-- A dungeon's list: no sign columns, the names move left (user).
+					b.text:ClearAllPoints()
+					b.text:SetPoint("LEFT", z.dungeon and 20 or 60, 0)
+					b.text:SetPoint("RIGHT", -40, 0)
+					if z.dungeon then
+						b.elite:Hide()
+						b.dungeon:Hide()
+					elseif ns.SetQuestMarks then
+						ns.SetQuestMarks(b.elite, b.dungeon, q.id, z.dungeon)
+					end
 					b.text:SetText(LevelHex(q.level, q.id) .. "[" .. q.level .. "] " .. q.name .. "|r")
 					b.log:SetText(q.taken and "in log" or "")
 					b.check:SetChecked(not off[q.id])
 					b:SetAlpha(off[q.id] and 0.6 or 1)
+					b.stripe:SetShown(k % 2 == 0)
 					b:Show()
 					y, rows = y + QL_LINE, rows + 1
 				end
@@ -582,10 +757,12 @@ local function ZoneRow(i)
 	r.lvMax:SetJustifyH("LEFT")
 	r.lvOne = Cell(r, "GameFontHighlightSmall", ZT_SPLIT[1], ZT_SPLIT[2])
 	r.count = Cell(r, "GameFontHighlightSmall", ZT_SPLIT[2], ZT_SPLIT[3])
-	r.inLog = Cell(r, "GameFontHighlightSmall", ZT_SPLIT[3], ZT_W)
+	r.elite = Cell(r, "GameFontHighlightSmall", ZT_SPLIT[3], ZT_SPLIT[4])
+	r.dungeon = Cell(r, "GameFontHighlightSmall", ZT_SPLIT[4], ZT_SPLIT[5])
+	r.inLog = Cell(r, "GameFontHighlightSmall", ZT_SPLIT[5], ZT_W)
 	r.inLog:SetTextColor(0.6, 0.6, 0.6)
 	r:SetScript("OnEnter", ZoneRowTip)
-	r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	r:SetScript("OnLeave", function() GameTooltip:Hide() ZoneTipHide() end)
 	r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	r:SetScript("OnClick", function(self, button)
 		if button == "RightButton" then OpenZoneMap(self.zone) else ShowZoneQuests(self.zone) end
@@ -605,11 +782,21 @@ end
 function FillZones()
 	if not zoneWin then return end
 	local mode = DB.zoneTab or "zones"
-	local sel, off = { 1, 0.82, 0 }, { 0.55, 0.55, 0.55 }
-	local a, b = mode == "zones" and sel or off, mode == "zones" and off or sel
-	zoneWin.tabZones.text:SetTextColor(a[1], a[2], a[3])
-	zoneWin.tabDungeons.text:SetTextColor(b[1], b[2], b[3])
+	for tab, m in pairs({ [zoneWin.tabZones] = "zones", [zoneWin.tabDungeons] = "dungeons" }) do
+		local on = mode == m
+		tab.bg:SetColorTexture(on and 0.55 or 0, on and 0.4 or 0, on and 0.08 or 0, on and 1 or 0.75)
+		for _, e in ipairs(tab.edges) do
+			if on then e:SetColorTexture(1, 0.82, 0, 1) else e:SetColorTexture(0.6, 0.6, 0.6, 0.9) end
+		end
+		if on then tab.text:SetTextColor(1, 1, 1) else tab.text:SetTextColor(0.85, 0.85, 0.85) end
+	end
 	zoneWin.headZone:SetText(mode == "zones" and "Zone" or "Dungeon")
+	local compact = mode ~= "zones"
+	local hc = zoneWin.headCells or {}
+	for _, key in ipairs({ "elite", "dungeon", "eliteHit", "dungeonHit" }) do
+		if hc[key] then hc[key]:SetShown(not compact) end
+	end
+	if zoneWin.th then TableCompact(zoneWin.th, hc["In log"], compact) end
 
 	local my = UnitLevel("player") or 1
 	pcall(UndoQuestieZoneHide)
@@ -629,7 +816,7 @@ function FillZones()
 	if not head then
 		head = CreateFrame("Button", nil, zoneWin.content)
 		head:SetHeight(ZT_ROW)
-		head:SetHighlightTexture("Interface\QuestFrame\UI-QuestTitleHighlight", "ADD")
+		head:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 		head:SetScript("OnClick", function() ToggleFold("Hidden") end)
 		head.fold = FoldIcon(head)
 		local bg = head:CreateTexture(nil, "BACKGROUND")
@@ -692,6 +879,16 @@ function FillZones()
 		r.lvDash:SetShown(not one)
 		r.count:SetText(#z.quests)
 		r.inLog:SetText(z.taken > 0 and z.taken or "")
+		TableCompact(r, r.inLog, compact)
+		local elite, dungeon = 0, 0
+		for _, q in ipairs(compact and {} or z.quests) do
+			local e, d   -- not "ns.QuestFlags and ns.QuestFlags(...)": an and keeps only the first value, the eye was lost
+			if ns.QuestFlags then e, d = ns.QuestFlags(q.id, z.dungeon) end
+			if e then elite = elite + 1 end
+			if d then dungeon = dungeon + 1 end
+		end
+		r.elite:SetText(elite > 0 and elite or "")
+		r.dungeon:SetText(dungeon > 0 and dungeon or "")
 		r:Show()
 		y = y + ZT_ROW
 		end
@@ -732,12 +929,27 @@ function FillZones()
 	end
 end
 
+-- Zones / Dungeons: two tab buttons, a box round each, the chosen one filled
+-- gold (user: grey text on the title band was hard to read and did not look
+-- like a switch). Colours set in FillZones.
 local function ZoneTab(text, mode)
 	local b = CreateFrame("Button", nil, zoneWin)
-	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	b.bg = b:CreateTexture(nil, "BACKGROUND")
+	b.bg:SetAllPoints(b)
+	b.edges = {}
+	for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", "H" }, { "BOTTOMLEFT", "BOTTOMRIGHT", "H" },
+		{ "TOPLEFT", "BOTTOMLEFT", "W" }, { "TOPRIGHT", "BOTTOMRIGHT", "W" } }) do
+		local t = b:CreateTexture(nil, "BORDER")
+		t:SetPoint(e[1])
+		t:SetPoint(e[2])
+		if e[3] == "H" then t:SetHeight(1) else t:SetWidth(1) end
+		b.edges[#b.edges + 1] = t
+	end
+	b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	b.text:SetPoint("CENTER")
 	b.text:SetText(text)
-	b:SetSize(b.text:GetStringWidth() + 10, 16)
+	b:SetSize(b.text:GetStringWidth() + 16, 18)
 	b:SetScript("OnClick", function()
 		DB.zoneTab = mode
 		FillZones()
@@ -951,18 +1163,36 @@ local function MakeZoneWin()
 	hZone:SetPoint("LEFT", 22, 0)   -- over the zone names (right of the checkboxes)
 	hZone:SetText("Zone")
 	for _, c in ipairs({
-		{ ZT_SPLIT[1], ZT_SPLIT[2], "Levels" }, { ZT_SPLIT[2], ZT_SPLIT[3], "Quests" }, { ZT_SPLIT[3], ZT_W, "In log" },
+		{ ZT_SPLIT[1], ZT_SPLIT[2], "Levels" }, { ZT_SPLIT[2], ZT_SPLIT[3], "Quests" },
+		{ ZT_SPLIT[3], ZT_SPLIT[4], nil, "elite", "Elite" }, { ZT_SPLIT[4], ZT_SPLIT[5], nil, "dungeon", "Dungeon" },
+		{ ZT_SPLIT[5], ZT_W, "In log" },
 	}) do
 		local h = Cell(th, "GameFontHighlightSmall", c[1], c[2])
-		h:SetText(c[3])
+		zoneWin.headCells = zoneWin.headCells or {}
+		zoneWin.headCells[c[4] or c[3]] = h
+		-- The elite and dungeon columns: their sign as the head, the word on hover.
+		h:SetText(c[3] or (ns.MarkIcon and ns.MarkIcon(c[4], ZT_HEAD - 4)) or c[5]:sub(1, 1))
 		h:SetTextColor(0.9, 0.8, 0.5)
+		if c[5] then
+			local hit = CreateFrame("Frame", nil, th)
+			hit:SetPoint("TOPLEFT", th, "TOPLEFT", c[1], 0)
+			hit:SetPoint("BOTTOMRIGHT", th, "BOTTOMLEFT", c[2], 0)
+			hit:SetScript("OnEnter", function(self)
+				GameTooltip:SetOwner(self, "ANCHOR_TOP")
+				GameTooltip:SetText(c[5])
+				GameTooltip:Show()
+			end)
+			hit:SetScript("OnLeave", GameTooltip_Hide)
+			zoneWin.headCells[c[4] .. "Hit"] = hit
+		end
 	end
+	zoneWin.th = th
 	zoneWin.headZone = hZone
 	-- Click the "Zone" header: fold the ticked rows.
 	local fold = CreateFrame("Button", nil, th)
 	fold:SetPoint("TOPLEFT")
 	fold:SetPoint("BOTTOMRIGHT", th, "BOTTOMLEFT", ZT_SPLIT[1], 0)
-	fold:SetHighlightTexture("Interface\QuestFrame\UI-QuestTitleHighlight", "ADD")
+	fold:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 	fold:SetScript("OnClick", function() ToggleFold("Shown") end)
 	zoneWin.headFold = FoldIcon(fold)
 
@@ -1096,4 +1326,53 @@ ns.FirstListedQuest = function()
 end
 ns.ZoneFrames = function()
 	return zoneWin, zoneWin and zoneWin.quests, zoneWin and zoneWin.settings
+end
+-- For the intro: the Zones tab (the one with the elite and eye columns).
+ns.ShowZonesTab = function()
+	if zoneWin and DB.zoneTab == "dungeons" then
+		DB.zoneTab = "zones"
+		FillZones()
+	end
+end
+-- For the intro: the hover preview of the first zone's quests, held open
+-- (no mouse over the row, so no OnLeave hides it). Returns the frame.
+ns.ShowZonePreview = function(on)
+	if not on then
+		ZoneTipHide()
+		return
+	end
+	local r = zoneRows[1]
+	if r and r.zone and r:IsShown() then
+		ZoneRowTip(r)
+		return zoneTip and zoneTip:IsShown() and zoneTip or nil
+	end
+end
+-- For the intro: a zone's quest list with one quest's chain panel beside it.
+-- A quest whose chain leads to a dungeon first (its panel says so), else any
+-- chain; the first zones of the Zones tab are tried in turn.
+ns.ShowFirstChain = function(on)
+	if not on then
+		if ns.TourQuestChain then ns.TourQuestChain(nil) end
+		return
+	end
+	if not (zoneWin and ns.TourQuestChain) then return end
+	zoneWin.quests = zoneWin.quests or MakeZoneQuests()
+	local p = zoneWin.quests
+	for pass = 1, 2 do
+		for i = 1, math.min(#zoneRows, 12) do
+			local r = zoneRows[i]
+			if r and r:IsShown() and r.zone and not r.zone.dungeon then
+				FillZoneQuests(r.zone)
+				for _, b in ipairs(p.lines) do
+					if b:IsShown() and b.quest then
+						local _, kind = ns.QuestMarks(b.quest, false)
+						if (pass == 2 or kind == "leads") and ns.TourQuestChain(b, b.quest, false, p) then
+							return true
+						end
+					end
+				end
+			end
+		end
+	end
+	if ns.ShowFirstZoneQuests then ns.ShowFirstZoneQuests(true) end
 end
