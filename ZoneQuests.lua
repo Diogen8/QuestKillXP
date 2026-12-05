@@ -404,6 +404,7 @@ local function MakeZoneQuests()
 	content:SetSize(QL_W - 16, 10)
 	scroll:SetScrollChild(content)
 	p.scroll, p.content, p.lines = scroll, content, {}
+	p:HookScript("OnHide", function() ns.HideQuestChain() end)
 	p:Hide()
 	return p
 end
@@ -451,8 +452,16 @@ local function QuestLine(p, i)
 		DB.questOff[b.quest] = (not self:GetChecked()) or nil
 		if p.zone then FillZoneQuests(p.zone) end
 	end)
+	-- Two mark columns (QuestChain.lua): elite skull, dungeon sign; empty
+	-- ones keep their room, so the names stay in line (user).
+	b.elite = b:CreateTexture(nil, "ARTWORK")
+	b.elite:SetSize(12, 12)
+	b.elite:SetPoint("LEFT", 20, 0)
+	b.dungeon = b:CreateTexture(nil, "ARTWORK")
+	b.dungeon:SetSize(13, 13)
+	b.dungeon:SetPoint("LEFT", 34, 0)
 	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	b.text:SetPoint("LEFT", 20, 0)
+	b.text:SetPoint("LEFT", 50, 0)
 	b.text:SetPoint("RIGHT", -40, 0)
 	b.text:SetJustifyH("LEFT")
 	b.text:SetWordWrap(false)
@@ -463,11 +472,11 @@ local function QuestLine(p, i)
 		local show = _G.QuestKillXP_ShowQuest
 		if self.quest and type(show) == "function" then show(self.quest) end
 	end)
-	-- Its quest chain, the quest framed (QuestChain.lua).
+	-- Its quest chain in a panel beside the list (QuestChain.lua); the panel
+	-- hides itself once the mouse is off both.
 	b:SetScript("OnEnter", function(self)
-		if self.quest then ns.ShowQuestChainTip(self, self.quest) end
+		if self.quest then ns.ShowQuestChain(self, self.quest, p.zone and p.zone.dungeon, p) end
 	end)
-	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	p.lines[i] = b
 	return b
 end
@@ -504,7 +513,8 @@ function FillZoneQuests(z)
 					b:ClearAllPoints()
 					b:SetPoint("TOPLEFT", p.content, "TOPLEFT", 0, -y)
 					b:SetPoint("TOPRIGHT", p.content, "TOPRIGHT", 0, -y)
-					b.text:SetText(ns.QuestMark(q.id, z.dungeon) .. LevelHex(q.level, q.id) .. "[" .. q.level .. "] " .. q.name .. "|r")
+					ns.SetQuestMarks(b.elite, b.dungeon, q.id, z.dungeon)
+					b.text:SetText(LevelHex(q.level, q.id) .. "[" .. q.level .. "] " .. q.name .. "|r")
 					b.log:SetText(q.taken and "in log" or "")
 					b.check:SetChecked(not off[q.id])
 					b:SetAlpha(off[q.id] and 0.6 or 1)

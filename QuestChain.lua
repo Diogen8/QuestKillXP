@@ -1,29 +1,55 @@
 -- Quest Kill XP: quest chains and dungeon marks in the "Quests for you"
 -- window (user, 2026-12-05, from a player's wish: "show if quests are part
 -- of a quest chain, especially if it leads to a dungeon quest").
--- * A skull before a dungeon quest; a dim skull before a quest whose chain
---   leads to one, so the chain's first quests already tell it.
--- * Hover a quest in the list: its whole chain, the current quest framed.
+-- * A skull before a dungeon quest; a dark skull before a quest whose chain
+--   leads to one, so the chain's first quests already tell it. In a column
+--   of their own: quest names stay in line (user: the skull pushed them).
+-- * Hover a quest in the list: a panel beside it with the whole chain (user:
+--   all of it, nothing cut), each quest's step, the quest framed. It stays
+--   while the mouse is on the quest or on the panel (user: a tooltip closed
+--   on the way to it); click a quest there for its description.
 -- Data from Questie: pre-quests (preQuestSingle, preQuestGroup), the next
 -- quest (nextQuestInChain), breadcrumbs (breadcrumbForQuestId). The way
 -- forward is the pre-quests read backwards: an index built once, on first use.
--- A dungeon quest: its zone (zoneOrSort) or where its objectives are
--- (ns.QuestDestination) is a dungeon in Questie's ZoneDB, or the game tags
--- it as one (QuestieDB.IsDungeonQuest).
 local _, ns = ...
 
-local SKULL = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
-local MARK_DUNGEON = "|T" .. SKULL .. ":12:12:0:0|t "
--- The same skull, darker: the dungeon is further down the chain.
-local MARK_LEADS = "|T" .. SKULL .. ":12:12:0:0:64:64:0:64:0:64:110:110:110|t "
-local ICON_DONE = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12:0:0|t "
-local ICON_LOG = "|TInterface\\GossipFrame\\ActiveQuestIcon:12:12:0:0|t "
-local ICON_TODO = "|TInterface\\GossipFrame\\AvailableQuestIcon:12:12:0:0:16:16:0:16:0:16:120:120:120|t "
+-- Two marks, each in a column of its own (user, 2026-12-05): an elite
+-- (group) quest gets the elite skull of the target frame; a dungeon quest the
+-- game's dungeon sign (the "Dungeon" atlas of the world map, as Forever's
+-- Dungeon Journal uses it), dim when the dungeon is further down the chain.
+-- Not the raid target skull: that one means "kill this" (user).
+local ELITE_SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
+local DUNGEON_ATLAS = "Dungeon"
+local DUNGEON_FALLBACK = "Interface\\Icons\\INV_Misc_Rune_01"
+local BLANK = "Interface\\AddOns\\JohnDezzerAdventurerAssistant\\Media\\Blank"
+local LEADS_SHADE = 0.45     -- the dim sign: the dungeon is further down the chain
+
+local hasAtlas
+local function HasDungeonAtlas()
+	if hasAtlas == nil then
+		hasAtlas = (C_Texture and C_Texture.GetAtlasInfo and ns.Try(C_Texture.GetAtlasInfo, DUNGEON_ATLAS)) and true or false
+	end
+	return hasAtlas
+end
+
+-- As text for a tooltip line; a blank of the same width for none.
+local function MarkText(kind)
+	if kind == "elite" then return "|T" .. ELITE_SKULL .. ":12:12:0:0|t" end
+	if kind == "dungeon" or kind == "leads" then
+		local c = kind == "leads" and math.floor(255 * LEADS_SHADE) or 255
+		if HasDungeonAtlas() then return ("|A:%s:13:13:0:0:%d:%d:%d|a"):format(DUNGEON_ATLAS, c, c, c) end
+		return ("|T%s:12:12:0:0:64:64:5:59:5:59:%d:%d:%d|t"):format(DUNGEON_FALLBACK, c, c, c)
+	end
+	return "|T" .. BLANK .. ":12:12:0:0|t"
+end
+local ICON_DONE = "Interface\\RaidFrame\\ReadyCheck-Ready"
+local ICON_LOG = "Interface\\GossipFrame\\ActiveQuestIcon"
+local ICON_TODO = "Interface\\GossipFrame\\AvailableQuestIcon"
 
 -- Alterac Valley, Warsong Gulch, Arathi Basin, Eye of the Storm,
 -- Strand of the Ancients, Isle of Conquest: Questie counts them as dungeons.
 local BATTLEGROUNDS = { [2597] = true, [3277] = true, [3358] = true, [3820] = true, [4384] = true, [4710] = true }
-local MAX_NODES, MAX_DEPTH, MAX_LINES = 60, 40, 20
+local MAX_NODES, MAX_DEPTH = 120, 60
 
 local nextOf, prevOf            -- [quest] = { [quest] = true }: the chain index
 local direct, leads, allowed = {}, {}, {}   -- caches for the session
@@ -43,15 +69,35 @@ local function Level(qdb, q)
 	return type(l) == "number" and l > 0 and l or nil
 end
 
--- For this character's race and class (other factions' copies of a chain out).
+-- In this character's chains: known to Questie, not hidden by Questie's
+-- corrections (removed and duplicate quests), for this race and class.
 local function Allowed(qdb, q)
 	local v = allowed[q]
 	if v ~= nil then return v end
 	v = qdb.QuestPointers[q] ~= nil
+	local corr = ns.QModule("QuestieCorrections")
+	if v and corr and type(corr.hiddenQuests) == "table" and corr.hiddenQuests[q] then v = false end
 	local qp = ns.QModule("QuestiePlayer")
 	if v and qp then
 		if qp.HasRequiredRace then v = ns.Try(qp.HasRequiredRace, Field(qdb, q, "requiredRaces")) ~= false end
 		if v and qp.HasRequiredClass then v = ns.Try(qp.HasRequiredClass, Field(qdb, q, "requiredClasses")) ~= false end
+	end
+	-- The character's faction (user): a quest with no race rule given only
+	-- by NPCs of the other faction is not ours either.
+	if v and qdb.QueryNPCSingle and qdb.IsFriendlyToPlayer then
+		local by = Field(qdb, q, "startedBy")
+		local npcs = type(by) == "table" and by[1]
+		local other = type(by) == "table" and ((type(by[2]) == "table" and next(by[2])) or (type(by[3]) == "table" and next(by[3])))
+		if type(npcs) == "table" and next(npcs) and not other then
+			local friendly = false
+			for _, npc in pairs(npcs) do
+				if ns.Try(qdb.IsFriendlyToPlayer, ns.Try(qdb.QueryNPCSingle, npc, "friendlyToFaction")) ~= false then
+					friendly = true
+					break
+				end
+			end
+			v = friendly
+		end
 	end
 	allowed[q] = v
 	return v
@@ -87,8 +133,23 @@ local function BuildIndex(qdb)
 	end
 end
 
+-- Something to kill, use, collect or reach (not just a talk or a delivery).
+local function HasObjectives(qdb, q)
+	local obj = Field(qdb, q, "objectives")
+	if type(obj) ~= "table" then return false end
+	for i = 1, 6 do
+		if type(obj[i]) == "table" and next(obj[i]) ~= nil then return true end
+	end
+	return false
+end
+
 -- The dungeon of a dungeon quest: its area ID (0: a dungeon by the game's
 -- tag, area unknown), false if it is no dungeon quest.
+-- Where its objectives are (or, with none, where it is handed in) is a
+-- dungeon; or it has objectives and its zone is a dungeon or the game tags
+-- it as one. A talk or a delivery only counts where it is handed in:
+-- "Confront Yeh'kinya" is filed under Zul'Gurub but is a talk in Tanaris
+-- (user, 2026-12-05: a skull that did not belong).
 local function Direct(qdb, zdb, q)
 	local v = direct[q]
 	if v ~= nil then return v end
@@ -97,9 +158,11 @@ local function Direct(qdb, zdb, q)
 		area = (zdb.GetParentZoneId and ns.Try(zdb.GetParentZoneId, zdb, area)) or area
 		if not BATTLEGROUNDS[area] and ns.Try(zdb.IsDungeonZone, area) then return area end
 	end
-	v = Dungeon(Field(qdb, q, "zoneOrSort"))
-	if not v and ns.QuestDestination then v = Dungeon(ns.Try(ns.QuestDestination, q, qdb, zdb)) end
-	if not v and qdb.IsDungeonQuest and ns.Try(qdb.IsDungeonQuest, q) then v = 0 end
+	if ns.QuestDestination then v = Dungeon(ns.Try(ns.QuestDestination, q, qdb, zdb)) end
+	if not v and HasObjectives(qdb, q) then
+		v = Dungeon(Field(qdb, q, "zoneOrSort"))
+		if not v and qdb.IsDungeonQuest and ns.Try(qdb.IsDungeonQuest, q) then v = 0 end
+	end
 	direct[q] = v or false
 	return direct[q]
 end
@@ -154,7 +217,7 @@ end
 local function Walk(qdb, q, edges)
 	local dist, list = { [q] = 0 }, {}
 	local queue, head = { q }, 1
-	while head <= #queue and #queue < 500 do
+	while head <= #queue and #queue < 1000 do
 		local cur = queue[head]
 		head = head + 1
 		for n in pairs(edges[cur] or {}) do
@@ -172,8 +235,8 @@ local function Walk(qdb, q, edges)
 	return list, dist
 end
 
--- The chain through q in order: rows, q's row, q's step, steps in all; nil
--- for a quest on its own.
+-- The chain through q in order: { {id, step}, ... }, q's row, q's step,
+-- steps in all; nil for a quest on its own.
 local function Chain(qdb, q)
 	BuildIndex(qdb)
 	local before, db = Walk(qdb, q, prevOf)
@@ -192,27 +255,135 @@ local function Chain(qdb, q)
 	end
 	table.sort(before, Order(db, true))
 	table.sort(after, Order(da, false))
-	local rows, maxB, maxA = {}, 0, 0
-	for _, x in ipairs(before) do
-		rows[#rows + 1] = x
-		maxB = math.max(maxB, db[x])
-	end
-	rows[#rows + 1] = q
+	local maxB = 0
+	for _, x in ipairs(before) do maxB = math.max(maxB, db[x]) end
+	local rows, maxA = {}, 0
+	for _, x in ipairs(before) do rows[#rows + 1] = { id = x, step = maxB + 1 - db[x] } end
+	rows[#rows + 1] = { id = q, step = maxB + 1 }
 	local cur = #rows
 	for _, x in ipairs(after) do
-		rows[#rows + 1] = x
+		rows[#rows + 1] = { id = x, step = maxB + 1 + da[x] }
 		maxA = math.max(maxA, da[x])
 	end
 	return rows, cur, maxB + 1, maxB + 1 + maxA
 end
 
--- ------------------------------------------------------------ the frame
--- A thin gold frame round the current quest's line in the tooltip.
-local box
-local function Box()
-	if box then return box end
-	box = CreateFrame("Frame", nil, GameTooltip)
-	box:SetFrameLevel(GameTooltip:GetFrameLevel() + 2)
+-- An elite (group) quest, by the game's tag through Questie.
+local function Elite(qdb, q)
+	return qdb.IsGroupQuest and ns.Try(qdb.IsGroupQuest, q) and true or false
+end
+
+-- A quest's two marks: elite (true/false), dungeon ("dungeon", "leads", nil).
+local function Kinds(q, inDungeonList)
+	local qdb, zdb = Mods()
+	if not qdb then return false, nil end
+	local elite = Elite(qdb, q)
+	-- In the Dungeons tab every quest is one: no dungeon sign there.
+	if Direct(qdb, zdb, q) then return elite, not inDungeonList and "dungeon" or nil end
+	if Leads(qdb, zdb, q) then return elite, "leads" end
+	return elite, nil
+end
+
+local function Report(err)
+	if type(QuestKillXP_ReportError) == "function" then QuestKillXP_ReportError("quest chain", err) end
+end
+
+-- ------------------------------------------------------------ the panel
+local PANEL_W, ROW_H, MAX_ROWS = 360, 16, 30
+local HIDE_AFTER, SWITCH_AFTER = 0.4, 0.15
+local panel
+
+-- A mark texture: "elite", "dungeon", "leads" or nil (hidden).
+local function SetMark(tex, kind)
+	if not kind then
+		tex:Hide()
+		return
+	end
+	tex:SetTexCoord(0, 1, 0, 1)
+	if kind == "elite" then
+		tex:SetTexture(ELITE_SKULL)
+	elseif not (HasDungeonAtlas() and tex.SetAtlas and ns.Try(tex.SetAtlas, tex, DUNGEON_ATLAS, false) ~= false) then
+		tex:SetTexture(DUNGEON_FALLBACK)
+		tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	end
+	local s = kind == "leads" and LEADS_SHADE or 1
+	tex:SetVertexColor(s, s, s)
+	if tex.SetDesaturated then tex:SetDesaturated(kind == "leads") end
+	tex:Show()
+end
+
+local function Row(i)
+	local r = panel.rows[i]
+	if r then return r end
+	r = CreateFrame("Button", nil, panel.content)
+	r:SetHeight(ROW_H)
+	r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	r.step = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	r.step:SetPoint("LEFT", 0, 0)
+	r.step:SetWidth(20)
+	r.step:SetJustifyH("RIGHT")
+	r.status = r:CreateTexture(nil, "ARTWORK")
+	r.status:SetSize(12, 12)
+	r.status:SetPoint("LEFT", 24, 0)
+	r.elite = r:CreateTexture(nil, "ARTWORK")
+	r.elite:SetSize(12, 12)
+	r.elite:SetPoint("LEFT", 38, 0)
+	r.dungeon = r:CreateTexture(nil, "ARTWORK")
+	r.dungeon:SetSize(13, 13)
+	r.dungeon:SetPoint("LEFT", 52, 0)
+	r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.text:SetPoint("LEFT", 68, 0)
+	r.text:SetPoint("RIGHT", -2, 0)
+	r.text:SetJustifyH("LEFT")
+	r.text:SetWordWrap(false)
+	r:SetScript("OnClick", function(self)
+		local show = _G.QuestKillXP_ShowQuest
+		if self.quest and type(show) == "function" then show(self.quest) end
+	end)
+	panel.rows[i] = r
+	return r
+end
+
+local function MakePanel()
+	panel = CreateFrame("Frame", "QuestKillXPChain", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+	panel:SetFrameStrata("DIALOG")
+	panel:SetClampedToScreen(true)
+	panel:SetWidth(PANEL_W)
+	panel:EnableMouse(true)
+	if panel.SetBackdrop then
+		panel:SetBackdrop({
+			bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+			tile = true, tileSize = 16, edgeSize = 12,
+			insets = { left = 3, right = 3, top = 3, bottom = 3 },
+		})
+		panel:SetBackdropColor(0, 0, 0, 0.92)
+		panel:SetBackdropBorderColor(0.4, 0.4, 0.4, 0.9)
+	end
+	panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	panel.title:SetPoint("TOPLEFT", 10, -10)
+	panel.title:SetWidth(PANEL_W - 20)
+	panel.title:SetJustifyH("LEFT")
+	panel.title:SetWordWrap(false)
+	panel.infoMark = panel:CreateTexture(nil, "ARTWORK")
+	panel.infoMark:SetSize(13, 13)
+	panel.info = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	panel.info:SetWidth(PANEL_W - 38)
+	panel.info:SetJustifyH("LEFT")
+	panel.info:SetTextColor(1, 0.55, 0.55)
+	panel.stepText = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	panel.stepText:SetTextColor(0.5, 0.8, 1)
+	panel.hint = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	panel.hint:SetPoint("BOTTOMLEFT", 10, 8)
+	panel.hint:SetText("Click a quest: description, rewards")
+	local scroll = CreateFrame("ScrollFrame", "QuestKillXPChainScroll", panel, "UIPanelScrollFrameTemplate")
+	panel.scroll = scroll
+	panel.content = CreateFrame("Frame", nil, scroll)
+	panel.content:SetSize(PANEL_W - 20, 10)
+	scroll:SetScrollChild(panel.content)
+	panel.rows = {}
+	-- A thin gold frame round the hovered quest's row.
+	local box = CreateFrame("Frame", nil, panel.content)
 	local function Edge()
 		local t = box:CreateTexture(nil, "OVERLAY")
 		t:SetColorTexture(1, 0.82, 0, 0.9)
@@ -223,93 +394,190 @@ local function Box()
 	bottom:SetPoint("BOTTOMLEFT"); bottom:SetPoint("BOTTOMRIGHT"); bottom:SetHeight(1)
 	left:SetPoint("TOPLEFT"); left:SetPoint("BOTTOMLEFT"); left:SetWidth(1)
 	right:SetPoint("TOPRIGHT"); right:SetPoint("BOTTOMRIGHT"); right:SetWidth(1)
-	box:Hide()
-	-- Gone with our tooltip: when it hides or is filled anew by anyone.
-	local function Off() box:Hide() end
-	GameTooltip:HookScript("OnHide", Off)
-	pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipCleared", Off)
-	return box
+	panel.box = box
+	-- Stays while the mouse is on its quest line or on the panel; another
+	-- quest line takes over only when the mouse rests on it a moment (so the
+	-- way over other lines to the panel does not switch it).
+	panel:SetScript("OnUpdate", function(self, elapsed)
+		if MouseIsOver(self) then
+			self.away, self.pending = 0, nil
+			return
+		end
+		local p = self.pending
+		if p then
+			if p.line:IsVisible() and MouseIsOver(p.line) then
+				p.wait = p.wait + elapsed
+				if p.wait >= SWITCH_AFTER then
+					self.pending = nil
+					ns.ShowQuestChain(p.line, p.quest, p.inDungeonList, p.list, true)
+				end
+			else
+				self.pending = nil
+			end
+		end
+		if self.owner and self.owner:IsVisible() and MouseIsOver(self.owner) then
+			self.away = 0
+			return
+		end
+		self.away = (self.away or 0) + elapsed
+		if self.away >= HIDE_AFTER then self:Hide() end
+	end)
+	panel:Hide()
 end
 
-local function QuestText(qdb, zdb, x)
-	local lvl = Level(qdb, x)
-	local done = Done(x)
-	local icon = done and ICON_DONE or InLog(x) and ICON_LOG or ICON_TODO
-	local skull = Direct(qdb, zdb, x) and MARK_DUNGEON or ""
-	local colour = done and "|cff808080" or (lvl and ns.LevelHex and ns.LevelHex(lvl, x)) or "|cffffffff"
-	return icon .. skull .. colour .. "[" .. (lvl or "?") .. "] " .. (Field(qdb, x, "name") or ("Quest " .. x)) .. "|r"
-end
-
-local function ShowTip(owner, q)
+local function Fill(q, inDungeonList)
 	local qdb, zdb = Mods()
-	if not qdb then return end
+	if not qdb then return false end
 	local area = Direct(qdb, zdb, q)
 	local lead = not area and Leads(qdb, zdb, q)
 	local rows, cur, step, total = Chain(qdb, q)
-	-- A quest on its own, no dungeon: no tooltip (the list says it all).
-	if not (area or lead or rows) then return end
-	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-	GameTooltip:AddLine(Field(qdb, q, "name") or ("Quest " .. q), 1, 0.82, 0)
-	if area then
-		GameTooltip:AddLine(MARK_DUNGEON .. "Dungeon quest: " .. DungeonName(zdb, area), 1, 0.55, 0.55)
-	elseif lead then
-		GameTooltip:AddLine(MARK_LEADS .. ("The chain leads to %s: %d %s on"):format(DungeonName(zdb, lead.area),
-			lead.steps, lead.steps == 1 and "quest" or "quests"), 1, 0.55, 0.55)
+	-- A quest on its own, no dungeon: no panel (the list says it all).
+	if not (area or lead or rows) then return false end
+	if not panel then MakePanel() end
+	panel.title:SetText(Field(qdb, q, "name") or ("Quest " .. q))
+	local y = 10 + 16
+	if area or lead then
+		SetMark(panel.infoMark, area and "dungeon" or "leads")
+		panel.infoMark:ClearAllPoints()
+		panel.infoMark:SetPoint("TOPLEFT", 10, -y)
+		panel.info:ClearAllPoints()
+		panel.info:SetPoint("TOPLEFT", 26, -y)
+		if area then
+			panel.info:SetText("Dungeon quest: " .. DungeonName(zdb, area))
+		else
+			panel.info:SetText(("The chain leads to %s: %d %s on"):format(DungeonName(zdb, lead.area),
+				lead.steps, lead.steps == 1 and "quest" or "quests"))
+		end
+		panel.info:Show()
+		y = y + math.max(12, panel.info:GetStringHeight()) + 6
+	else
+		panel.infoMark:Hide()
+		panel.info:Hide()
 	end
-	local framed
+	local n = rows and #rows or 0
 	if rows then
-		GameTooltip:AddLine(" ")
-		GameTooltip:AddLine(("Quest chain: step %d of %d"):format(step, total), 0.5, 0.8, 1)
-		local first, last = 1, #rows
-		if #rows > MAX_LINES then
-			first = math.max(1, math.min(cur - 8, #rows - MAX_LINES + 1))
-			last = first + MAX_LINES - 1
-		end
-		if first > 1 then GameTooltip:AddLine(("... %d before"):format(first - 1), 0.6, 0.6, 0.6) end
-		for i = first, last do
-			GameTooltip:AddLine(QuestText(qdb, zdb, rows[i]), 1, 1, 1)
-			if i == cur then framed = GameTooltip:NumLines() end
-		end
-		if last < #rows then GameTooltip:AddLine(("... %d more"):format(#rows - last), 0.6, 0.6, 0.6) end
+		panel.stepText:ClearAllPoints()
+		panel.stepText:SetPoint("TOPLEFT", 10, -y)
+		panel.stepText:SetText(("Quest chain: step %d of %d  (%d quests)"):format(step, total, n))
+		panel.stepText:Show()
+		y = y + 16
+	else
+		panel.stepText:Hide()
 	end
-	GameTooltip:AddLine("Click: description, rewards", 0.5, 0.8, 1)
-	GameTooltip:Show()
-	local fs = framed and _G["GameTooltipTextLeft" .. framed]
-	if fs then
-		local b = Box()
-		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", fs, "TOPLEFT", -3, 2)
-		b:SetPoint("BOTTOMRIGHT", fs, "BOTTOMRIGHT", 3, -2)
-		b:Show()
+	for i = 1, n do
+		local x = rows[i].id
+		local r = Row(i)
+		r.quest = x
+		r:ClearAllPoints()
+		r:SetPoint("TOPLEFT", panel.content, "TOPLEFT", 0, -(i - 1) * ROW_H)
+		r:SetPoint("TOPRIGHT", panel.content, "TOPRIGHT", 0, -(i - 1) * ROW_H)
+		r.step:SetText(rows[i].step .. ".")
+		local done = Done(x)
+		if done then
+			r.status:SetTexture(ICON_DONE)
+			r.status:SetDesaturated(false)
+			r.status:SetVertexColor(1, 1, 1)
+		elseif InLog(x) then
+			r.status:SetTexture(ICON_LOG)
+			r.status:SetDesaturated(false)
+			r.status:SetVertexColor(1, 1, 1)
+		else
+			r.status:SetTexture(ICON_TODO)
+			r.status:SetDesaturated(true)
+			r.status:SetVertexColor(0.6, 0.6, 0.6)
+		end
+		SetMark(r.elite, Elite(qdb, x) and "elite" or nil)
+		SetMark(r.dungeon, Direct(qdb, zdb, x) and "dungeon" or nil)
+		local lvl = Level(qdb, x)
+		local colour = done and "|cff808080" or (lvl and ns.LevelHex and ns.LevelHex(lvl, x)) or "|cffffffff"
+		r.text:SetText(colour .. "[" .. (lvl or "?") .. "] " .. (Field(qdb, x, "name") or ("Quest " .. x)) .. "|r")
+		r:Show()
 	end
+	for i = n + 1, #panel.rows do panel.rows[i]:Hide() end
+	if cur then
+		panel.box:ClearAllPoints()
+		panel.box:SetPoint("TOPLEFT", panel.rows[cur], "TOPLEFT", 16, 1)
+		panel.box:SetPoint("BOTTOMRIGHT", panel.rows[cur], "BOTTOMRIGHT", 1, -1)
+		panel.box:Show()
+	else
+		panel.box:Hide()
+	end
+	-- Every quest of the chain; more than MAX_ROWS scroll (the hovered one in view).
+	local shown = math.min(n, MAX_ROWS)
+	local fits = n <= MAX_ROWS
+	local bar = panel.scroll.ScrollBar or _G["QuestKillXPChainScrollScrollBar"]
+	if bar then bar:SetShown(not fits) end
+	panel.scroll:ClearAllPoints()
+	panel.scroll:SetPoint("TOPLEFT", 8, -(y + 2))
+	panel.scroll:SetPoint("TOPRIGHT", fits and -8 or -28, -(y + 2))
+	panel.scroll:SetHeight(math.max(1, shown) * ROW_H)
+	panel.content:SetSize(PANEL_W - (fits and 16 or 36), math.max(10, n * ROW_H))
+	local maxScroll = math.max(0, (n - MAX_ROWS) * ROW_H)
+	panel.scroll:SetVerticalScroll(fits and 0 or math.min(maxScroll, math.max(0, (cur - MAX_ROWS / 2) * ROW_H)))
+	panel:SetHeight(y + 2 + shown * ROW_H + 8 + 18)
+	return true
 end
 
-local function Mark(q, inDungeonList)
-	local qdb, zdb = Mods()
-	if not qdb then return "" end
-	-- In the Dungeons tab every quest is one: no skull there.
-	if Direct(qdb, zdb, q) then return inDungeonList and "" or MARK_DUNGEON end
-	if Leads(qdb, zdb, q) then return MARK_LEADS end
-	return ""
-end
-
-local function Report(err)
-	if type(QuestKillXP_ReportError) == "function" then QuestKillXP_ReportError("quest chain", err) end
+local function Place(list)
+	panel:ClearAllPoints()
+	local right = list and list:GetRight()
+	local screen = UIParent:GetWidth() * UIParent:GetEffectiveScale() / panel:GetEffectiveScale()
+	if list and right and right + PANEL_W + 2 > screen then
+		panel:SetPoint("TOPRIGHT", list, "TOPLEFT", -2, 0)
+	elseif list then
+		panel:SetPoint("TOPLEFT", list, "TOPRIGHT", 2, 0)
+	end
 end
 
 -- ------------------------------------------------------------ for ZoneQuests.lua
--- The mark before a quest's name ("" for none).
-function ns.QuestMark(q, inDungeonList)
-	local ok, s = pcall(Mark, q, inDungeonList)
-	if not ok then Report(s) end
-	return ok and s or ""
+-- A quest's marks: elite (true/false), dungeon ("dungeon", "leads", nil).
+function ns.QuestMarks(q, inDungeonList)
+	local ok, elite, dungeon = pcall(Kinds, q, inDungeonList)
+	if not ok then
+		Report(elite)
+		return false, nil
+	end
+	return elite, dungeon
 end
 
--- The chain tooltip for a quest line (none for a quest on its own).
-function ns.ShowQuestChainTip(owner, q)
-	local ok, err = pcall(ShowTip, owner, q)
-	if not ok then
-		if box then box:Hide() end
-		Report(err)
+-- The two marks as text for a tooltip line, blanks of the same width for
+-- none, so the names stay in line.
+function ns.QuestMark(q, inDungeonList)
+	local elite, dungeon = ns.QuestMarks(q, inDungeonList)
+	return MarkText(elite and "elite" or nil) .. MarkText(dungeon) .. " "
+end
+
+-- The marks on a quest line's two textures.
+function ns.SetQuestMarks(eliteTex, dungeonTex, q, inDungeonList)
+	local elite, dungeon = ns.QuestMarks(q, inDungeonList)
+	local ok, err = pcall(function()
+		SetMark(eliteTex, elite and "elite" or nil)
+		SetMark(dungeonTex, dungeon)
+	end)
+	if not ok then Report(err) end
+end
+
+-- Hover on a quest line (list: the quest list frame, to stand beside).
+-- While the panel shows another quest, wait until the mouse rests here.
+function ns.ShowQuestChain(line, q, inDungeonList, list, now)
+	if panel and panel:IsShown() and not now and panel.quest ~= q then
+		panel.pending = { line = line, quest = q, inDungeonList = inDungeonList, list = list, wait = 0 }
+		return
 	end
+	local ok, shown = pcall(Fill, q, inDungeonList)
+	if not ok then
+		Report(shown)
+		shown = false
+	end
+	if not shown then
+		if panel then panel:Hide() end
+		return
+	end
+	panel.owner, panel.quest, panel.away = line, q, 0
+	Place(list)
+	panel:Show()
+end
+
+function ns.HideQuestChain()
+	if panel then panel:Hide() end
 end
