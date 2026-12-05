@@ -54,7 +54,8 @@ local function MarkText(kind)
 	if kind == "leads" and HasEye() then return "|T" .. LEADS_EYE .. ":12:12:0:0:512:256:13:51:13:51|t" end
 	if kind == "dungeon" or kind == "leads" then
 		local c = kind == "leads" and math.floor(255 * LEADS_SHADE) or 255
-		if HasDungeonAtlas() then return ("|A:%s:13:13:0:0:%d:%d:%d|a"):format(DUNGEON_ATLAS, c, c, c) end
+		-- Every mark 12 wide, as the blank: a wider one pushed its quest name right (user).
+		if HasDungeonAtlas() then return ("|A:%s:12:12:0:0:%d:%d:%d|a"):format(DUNGEON_ATLAS, c, c, c) end
 		return ("|T%s:12:12:0:0:64:64:5:59:5:59:%d:%d:%d|t"):format(DUNGEON_FALLBACK, c, c, c)
 	end
 	return "|T" .. BLANK .. ":12:12:0:0|t"
