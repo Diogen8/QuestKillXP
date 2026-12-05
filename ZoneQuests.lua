@@ -223,64 +223,8 @@ local function CollectQuestZones()
 	return zones, dungeons
 end
 
--- Row backgrounds in the game tooltip, the quest tracker's bands (user: as in
--- the chain panel): yellow for a quest in your log. Cleared with the tooltip.
-local tipBands = {}
-local function ClearTipBands()
-	for _, t in ipairs(tipBands) do t:Hide() end
-end
-local function TipBand(n, r, g, b, a)
-	local left = _G["GameTooltipTextLeft" .. n]
-	if not left then return end
-	local i = 1
-	while tipBands[i] and tipBands[i]:IsShown() do i = i + 1 end
-	local t = tipBands[i]
-	if not t then
-		-- On a frame of their own just above the tooltip: the tooltip's own
-		-- background (NineSlice, a child frame) would cover its textures. A faint tint.
-		if not tipBands.holder then
-			tipBands.holder = CreateFrame("Frame", nil, GameTooltip)
-			tipBands.holder:SetAllPoints()
-			tipBands.holder:EnableMouse(false)
-		end
-		t = tipBands.holder:CreateTexture(nil, "ARTWORK")
-		tipBands[i] = t
-		if i == 1 then
-			GameTooltip:HookScript("OnHide", ClearTipBands)
-			if GameTooltip:HasScript("OnTooltipCleared") then GameTooltip:HookScript("OnTooltipCleared", ClearTipBands) end
-		end
-	end
-	tipBands.holder:SetFrameLevel(GameTooltip:GetFrameLevel() + 2)
-	t:ClearAllPoints()
-	t:SetPoint("TOPLEFT", left, "TOPLEFT", -3, 1)
-	t:SetPoint("BOTTOM", left, "BOTTOM", 0, -1)
-	t:SetPoint("RIGHT", GameTooltip, "RIGHT", -5, 0)
-	t:SetColorTexture(r, g, b, a)
-	t:Show()
-end
-
-local function ZoneRowTip(self)
-	local z = self.zone
-	if not z then return end
-	-- The clickable quest list is open beside the table: no tooltip over it.
-	if zoneWin and zoneWin.quests and zoneWin.quests:IsShown() then return end
-	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	ClearTipBands()
-	GameTooltip:AddLine(z.name)
-	GameTooltip:AddLine("Click: quest list with details   Right-click: map", 0.5, 0.8, 1)
-	local shown = 0
-	for _, q in ipairs(z.quests) do
-		shown = shown + 1
-		if shown > 30 then
-			GameTooltip:AddLine(("... %d more"):format(#z.quests - 30), 0.6, 0.6, 0.6)
-			break
-		end
-		GameTooltip:AddDoubleLine(ns.QuestMark(q.id, z.dungeon) .. LevelHex(q.level, q.id) .. "[" .. q.level .. "] " .. q.name .. "|r",
-			q.taken and "in log" or "", 1, 1, 1, 0.6, 0.6, 0.6)
-		if q.taken then TipBand(GameTooltip:NumLines(), 1, 0.82, 0.1, 0.12) end
-	end
-	GameTooltip:Show()
-end
+-- The hover preview of a zone's quests: a small table beside the list (defined below RowGrid).
+local ZoneRowTip, ZoneTipHide
 
 -- The table's columns, in x from the list's left edge (ZT_W wide): zone | levels | quests | elite | dungeon | in log.
 -- Elite and dungeon: how many of the zone's quests for you are elite or in a dungeon (user, 2026-12-05).
@@ -405,7 +349,7 @@ end
 
 -- Rows as tall as the zone table's, with its lines (user: the quest list and
 -- the chain panel the same height and borders as the table on the left).
-local QL_W, QL_LINE, QL_MAX = 270, ZT_ROW, 22   -- list width, line height, lines before it scrolls
+local QL_W, QL_LINE, QL_MAX = 290, ZT_ROW, 22   -- list width, line height, lines before it scrolls
 
 -- The table's grid on a row: a line under it, both side edges, and a stripe
 -- (shown on every other row by the caller). Also for QuestChain.lua.
@@ -428,6 +372,119 @@ local function RowGrid(f)
 	end
 end
 ns.RowGrid, ns.ROW_H = RowGrid, ZT_ROW
+
+-- Hover a zone: its quests as a table beside the window (user: row height,
+-- borders and the look of the tables, not a plain tooltip). Only to look at:
+-- a click on the zone opens the clickable list.
+local TIP_W, TIP_MAX = 300, 30
+local zoneTip
+
+local function TipRow(i)
+	local r = zoneTip.rows[i]
+	if r then return r end
+	r = CreateFrame("Frame", nil, zoneTip)
+	r:SetHeight(ZT_ROW)
+	r:SetPoint("TOPLEFT", zoneTip, "TOPLEFT", 8, -44 - (i - 1) * ZT_ROW)
+	r:SetPoint("TOPRIGHT", zoneTip, "TOPRIGHT", -8, -44 - (i - 1) * ZT_ROW)
+	r.band = r:CreateTexture(nil, "BACKGROUND", nil, 1)
+	r.band:SetAllPoints(r)
+	r.band:SetColorTexture(1, 0.82, 0.1, 0.12)   -- in your log: the tracker's yellow
+	RowGrid(r)
+	r.elite = r:CreateTexture(nil, "ARTWORK")
+	r.elite:SetSize(ZT_ROW, ZT_ROW)
+	r.elite:SetPoint("LEFT", 2, 0)
+	r.dungeon = r:CreateTexture(nil, "ARTWORK")
+	r.dungeon:SetSize(ZT_ROW, ZT_ROW)
+	r.dungeon:SetPoint("LEFT", 22, 0)
+	r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.text:SetPoint("LEFT", 46, 0)
+	r.text:SetPoint("RIGHT", -44, 0)
+	r.text:SetJustifyH("LEFT")
+	r.text:SetWordWrap(false)
+	r.log = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.log:SetPoint("RIGHT", -4, 0)
+	r.log:SetTextColor(0.75, 0.75, 0.75)
+	zoneTip.rows[i] = r
+	return r
+end
+
+local function MakeZoneTip()
+	zoneTip = CreateFrame("Frame", nil, UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+	zoneTip:SetFrameStrata("TOOLTIP")
+	zoneTip:SetClampedToScreen(true)
+	zoneTip:SetWidth(TIP_W)
+	if zoneTip.SetBackdrop then
+		zoneTip:SetBackdrop({
+			bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+			tile = true, tileSize = 16, edgeSize = 12,
+			insets = { left = 3, right = 3, top = 3, bottom = 3 },
+		})
+		zoneTip:SetBackdropColor(0, 0, 0, 0.92)
+		zoneTip:SetBackdropBorderColor(0.4, 0.4, 0.4, 0.9)
+	end
+	zoneTip.title = zoneTip:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	zoneTip.title:SetPoint("TOPLEFT", 10, -10)
+	zoneTip.title:SetWidth(TIP_W - 20)
+	zoneTip.title:SetJustifyH("LEFT")
+	zoneTip.title:SetWordWrap(false)
+	zoneTip.hint = zoneTip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	zoneTip.hint:SetPoint("TOPLEFT", 10, -28)
+	zoneTip.hint:SetTextColor(0.5, 0.8, 1)
+	zoneTip.hint:SetText("Click: quest list   Right-click: map")
+	zoneTip.rows = {}
+	if zoneWin then zoneWin:HookScript("OnHide", function() zoneTip:Hide() end) end
+	zoneTip:Hide()
+end
+
+function ZoneTipHide()
+	if zoneTip then zoneTip:Hide() end
+end
+
+function ZoneRowTip(self)
+	local z = self.zone
+	if not z then return end
+	-- The clickable quest list is open beside the table: no preview over it.
+	if zoneWin and zoneWin.quests and zoneWin.quests:IsShown() then return end
+	if not zoneTip then MakeZoneTip() end
+	GameTooltip:Hide()
+	zoneTip.title:SetText(z.name)
+	local n = math.min(#z.quests, TIP_MAX)
+	local more = #z.quests - n
+	for i = 1, n do
+		local q, r = z.quests[i], TipRow(i)
+		ns.SetQuestMarks(r.elite, r.dungeon, q.id, z.dungeon)
+		r.text:SetText(LevelHex(q.level, q.id) .. "[" .. q.level .. "] " .. q.name .. "|r")
+		r.log:SetText(q.taken and "in log" or "")
+		r.band:SetShown(q.taken and true or false)
+		r.stripe:SetShown(i % 2 == 0 and not q.taken)
+		r:Show()
+	end
+	local shown = n
+	if more > 0 then
+		shown = n + 1
+		local r = TipRow(shown)
+		r.elite:Hide()
+		r.dungeon:Hide()
+		r.text:SetText(("|cff999999... %d more|r"):format(more))
+		r.log:SetText("")
+		r.band:Hide()
+		r.stripe:SetShown(shown % 2 == 0)
+		r:Show()
+	end
+	for i = shown + 1, #zoneTip.rows do zoneTip.rows[i]:Hide() end
+	zoneTip:SetHeight(44 + math.max(1, shown) * ZT_ROW + 10)
+	-- Beside the window, where the quest list opens.
+	zoneTip:ClearAllPoints()
+	local right = zoneWin:GetRight()
+	local screen = UIParent:GetWidth() * UIParent:GetEffectiveScale() / zoneWin:GetEffectiveScale()
+	if right and right + TIP_W + 2 > screen then
+		zoneTip:SetPoint("TOPRIGHT", zoneWin, "TOPLEFT", -2, 0)
+	else
+		zoneTip:SetPoint("TOPLEFT", zoneWin, "TOPRIGHT", 2, 0)
+	end
+	zoneTip:Show()
+end
 
 local function MakeZoneQuests()
 	local p = CreateFrame("Frame", nil, zoneWin, BackdropTemplateMixin and "BackdropTemplate" or nil)
@@ -520,13 +577,13 @@ local function QuestLine(p, i)
 	-- Two mark columns (QuestChain.lua): elite skull, dungeon sign; empty
 	-- ones keep their room, so the names stay in line (user).
 	b.elite = b:CreateTexture(nil, "ARTWORK")
-	b.elite:SetSize(12, 12)
-	b.elite:SetPoint("LEFT", 20, 0)
+	b.elite:SetSize(QL_LINE, QL_LINE)
+	b.elite:SetPoint("LEFT", 18, 0)
 	b.dungeon = b:CreateTexture(nil, "ARTWORK")
-	b.dungeon:SetSize(13, 13)
-	b.dungeon:SetPoint("LEFT", 34, 0)
+	b.dungeon:SetSize(QL_LINE, QL_LINE)
+	b.dungeon:SetPoint("LEFT", 38, 0)
 	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	b.text:SetPoint("LEFT", 50, 0)
+	b.text:SetPoint("LEFT", 60, 0)
 	b.text:SetPoint("RIGHT", -40, 0)
 	b.text:SetJustifyH("LEFT")
 	b.text:SetWordWrap(false)
@@ -670,7 +727,7 @@ local function ZoneRow(i)
 	r.inLog = Cell(r, "GameFontHighlightSmall", ZT_SPLIT[5], ZT_W)
 	r.inLog:SetTextColor(0.6, 0.6, 0.6)
 	r:SetScript("OnEnter", ZoneRowTip)
-	r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	r:SetScript("OnLeave", function() GameTooltip:Hide() ZoneTipHide() end)
 	r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	r:SetScript("OnClick", function(self, button)
 		if button == "RightButton" then OpenZoneMap(self.zone) else ShowZoneQuests(self.zone) end
@@ -1069,7 +1126,7 @@ local function MakeZoneWin()
 	}) do
 		local h = Cell(th, "GameFontHighlightSmall", c[1], c[2])
 		-- The elite and dungeon columns: their sign as the head, the word on hover.
-		h:SetText(c[3] or (ns.MarkIcon and ns.MarkIcon(c[4])) or c[5]:sub(1, 1))
+		h:SetText(c[3] or (ns.MarkIcon and ns.MarkIcon(c[4], ZT_HEAD - 4)) or c[5]:sub(1, 1))
 		h:SetTextColor(0.9, 0.8, 0.5)
 		if c[5] then
 			local hit = CreateFrame("Frame", nil, th)

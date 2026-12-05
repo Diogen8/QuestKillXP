@@ -317,14 +317,8 @@ local function SetMark(tex, kind)
 		return
 	end
 	tex:SetTexCoord(0, 1, 0, 1)
-	-- The eye as big as the elite skull, 12x12 (user: the same size); the other
-	-- signs keep the size their texture was made with.
-	if not tex.markW then tex.markW, tex.markH = tex:GetSize() end
-	if (kind == "leads" or kind == "dungeon") and HasEye() then
-		tex:SetSize(12, 12)
-	elseif tex.markW and tex.markW > 0 then
-		tex:SetSize(tex.markW, tex.markH)
-	end
+	-- Every sign fills the texture its row made, the row's full height (user:
+	-- the icons as tall as the row, the eye the same size as the skull).
 	if (kind == "leads" or kind == "dungeon") and HasEye() then
 		tex:SetTexture(LEADS_EYE)
 		tex:SetTexCoord(13 / 512, 51 / 512, 13 / 256, 51 / 256)   -- the eye without the empty margin of its 64x64 frame (user: half the skull's size)
@@ -366,16 +360,16 @@ local function Row(i)
 	r.step:SetWidth(20)
 	r.step:SetJustifyH("RIGHT")
 	r.status = r:CreateTexture(nil, "ARTWORK")
-	r.status:SetSize(12, 12)
+	r.status:SetSize(ROW_H, ROW_H)
 	r.status:SetPoint("LEFT", 24, 0)
 	r.elite = r:CreateTexture(nil, "ARTWORK")
-	r.elite:SetSize(12, 12)
-	r.elite:SetPoint("LEFT", 38, 0)
+	r.elite:SetSize(ROW_H, ROW_H)
+	r.elite:SetPoint("LEFT", 44, 0)
 	r.dungeon = r:CreateTexture(nil, "ARTWORK")
-	r.dungeon:SetSize(13, 13)
-	r.dungeon:SetPoint("LEFT", 52, 0)
+	r.dungeon:SetSize(ROW_H, ROW_H)
+	r.dungeon:SetPoint("LEFT", 64, 0)
 	r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	r.text:SetPoint("LEFT", 68, 0)
+	r.text:SetPoint("LEFT", 86, 0)
 	r.text:SetPoint("RIGHT", -2, 0)
 	r.text:SetJustifyH("LEFT")
 	r.text:SetWordWrap(false)
@@ -592,8 +586,10 @@ function ns.QuestFlags(q)
 end
 
 -- A sign alone as text ("elite", "dungeon"): the zone table's column heads.
-function ns.MarkIcon(kind)
-	return MarkText(kind)
+function ns.MarkIcon(kind, size)
+	local t = MarkText(kind)
+	if size then t = t:gsub(":1[23]:1[23]:", ":" .. size .. ":" .. size .. ":", 1) end
+	return t
 end
 
 -- The two marks as text for a tooltip line, blanks of the same width for

@@ -46,6 +46,7 @@ The scroll button by the minimap opens **Quests for you**: zones and dungeons wi
 - **Zones** and **Dungeons** tabs at the top; zones and dungeons, lowest level first; your current zone in green.
 - Each row: level range, number of quests, how many of them are elite (skull column) and in a dungeon (eye column), how many are already in your log.
 - Colours: green easy, yellow your level, orange hard, red very hard.
+- Hover a zone: its quests in a small table beside the window, the ones in your log on a yellow band.
 - Right-click a zone: open it on the world map.
 - Untick a row: it moves down to **Hidden zones**. Questie is not affected.
 - Capital cities are not listed; their quests go to the zone they send you to.
