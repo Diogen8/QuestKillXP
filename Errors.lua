@@ -35,6 +35,29 @@ f:SetScript("OnEvent", function(_, event)
 	end
 end)
 
+-- "Interface action failed because of an AddOn" names nobody; say who and what, once each
+-- (user, 2026-12-06: the main action bar vanished in combat). Kept in QuestKillXPDB.lastBlocked.
+local blocked = {}
+local bw = CreateFrame("Frame")
+bw:RegisterEvent("ADDON_ACTION_BLOCKED")
+bw:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+bw:RegisterEvent("PLAYER_LOGOUT")
+bw:SetScript("OnEvent", function(_, event, addon, func)
+	if event == "PLAYER_LOGOUT" then
+		if type(QuestKillXPDB) == "table" then
+			QuestKillXPDB.lastBlocked = #blocked > 0 and { unpack(blocked, 1, math.min(#blocked, 10)) } or nil
+		end
+		return
+	end
+	local s = tostring(addon) .. " → " .. tostring(func)
+	if blocked[s] then return end
+	blocked[s] = true
+	blocked[#blocked + 1] = s
+	if DEFAULT_CHAT_FRAME then
+		DEFAULT_CHAT_FRAME:AddMessage("|cffff4040Blocked:|r " .. s)
+	end
+end)
+
 -- The other files report their own login steps here.
 function QuestKillXP_ReportError(step, err)
 	local s = tostring(step) .. ": " .. tostring(err)

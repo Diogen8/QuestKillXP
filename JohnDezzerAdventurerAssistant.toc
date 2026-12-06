@@ -20,4 +20,5 @@ QuestChain.lua
 Data\QuestDescriptions.lua
 QuestWowhead.lua
 Mail.lua
+BagValue.lua
 Intro.lua

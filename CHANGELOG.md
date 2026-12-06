@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Bags: each item's vendor price (whole stack) on a strip under its cell; the bag's bottom line shows the total and what Scrap will sell for.
+- Bags sort themselves while closed: gear, consumables, crafting, other, quest items, Scrap's items, each section in its own columns with a coloured frame, most valuable first.
+- Quest XP: the game's own number first for quests in your log (Forever's XP differs from Questie's table).
+- Quest log: the quest's chain beside the log; the current quest on a dark, gold-lined strip.
+- Chat line naming the addon when the game blocks an addon action.
+
 ## 0.2.5
 
 - README: logo, a short list of what the addon does, credits and the MIT license.
