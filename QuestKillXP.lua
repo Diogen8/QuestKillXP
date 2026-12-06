@@ -531,7 +531,13 @@ local function GameRewardXP(q)
 	return xp
 end
 
+-- The game's own number first for quests in the log: Forever's quest XP differs from Questie's
+-- classic table (Tiara of the Deep: game 12,100, Questie 6,050 — user 2026-12-06).
 local function QuestRewardXP(q)
+	if log[q] then
+		local g = GameRewardXP(q)
+		if g then return g end
+	end
 	local L = _G.QuestieLoader
 	local qxp = L and L._modules and L._modules.QuestXP
 	if qxp and type(qxp.GetQuestLogRewardXP) == "function" then
