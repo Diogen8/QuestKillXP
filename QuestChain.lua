@@ -308,6 +308,7 @@ end
 local PANEL_W, ROW_H, MAX_ROWS = 360, ns.ROW_H or 20, 30   -- rows as tall as the zone table's (user)
 local HIDE_AFTER, SWITCH_AFTER = 0.4, 0.15
 local panel
+local logPanel   -- the same panel docked beside the quest log (user: see the chain from the log)
 
 -- A mark texture: "elite", "dungeon", "leads" or nil (hidden).
 local function SetMark(tex, kind)
@@ -351,6 +352,18 @@ local function Row(i)
 	-- hovered quest. No border: it looked like a "Г".
 	r.band = r:CreateTexture(nil, "BACKGROUND", nil, 1)
 	r.band:SetAllPoints(r)
+	-- The current quest: the tracker's "In progress" strip (user): dark plate,
+	-- gold lines above and below, gold text.
+	r.top = r:CreateTexture(nil, "BORDER")
+	r.top:SetColorTexture(1, 0.82, 0, 0.5)
+	r.top:SetHeight(1)
+	r.top:SetPoint("TOPLEFT")
+	r.top:SetPoint("TOPRIGHT")
+	r.bottom = r:CreateTexture(nil, "BORDER")
+	r.bottom:SetColorTexture(1, 0.82, 0, 0.5)
+	r.bottom:SetHeight(1)
+	r.bottom:SetPoint("BOTTOMLEFT")
+	r.bottom:SetPoint("BOTTOMRIGHT")
 	-- The zone table's lines and stripes (ZoneQuests.lua), as tall rows (user).
 	if ns.RowGrid then ns.RowGrid(r) end
 	r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
@@ -390,6 +403,11 @@ local function Over(f)
 end
 
 local function PanelTick(self, elapsed)
+	-- Docked by the quest log: stays while the log's quest page is open.
+	if self.docked then
+		if not (self.owner and self.owner:IsVisible()) then self:Hide() end
+		return
+	end
 	if self.pinned then return end   -- the intro holds it open
 	if Over(self) then
 		self.away, self.pending = 0, nil
@@ -415,8 +433,9 @@ local function PanelTick(self, elapsed)
 	if self.away >= HIDE_AFTER then self:Hide() end
 end
 
-local function MakePanel()
-	panel = CreateFrame("Frame", "QuestKillXPChain", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+local function MakePanel(name)
+	name = name or "QuestKillXPChain"
+	panel = CreateFrame("Frame", name, UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
 	panel:SetFrameStrata("DIALOG")
 	panel:SetClampedToScreen(true)
 	panel:SetWidth(PANEL_W)
@@ -447,7 +466,7 @@ local function MakePanel()
 	panel.hint = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	panel.hint:SetPoint("BOTTOMLEFT", 10, 8)
 	panel.hint:SetText("Click a quest: description, rewards")
-	local scroll = CreateFrame("ScrollFrame", "QuestKillXPChainScroll", panel, "UIPanelScrollFrameTemplate")
+	local scroll = CreateFrame("ScrollFrame", name .. "Scroll", panel, "UIPanelScrollFrameTemplate")
 	panel.scroll = scroll
 	panel.content = CreateFrame("Frame", nil, scroll)
 	panel.content:SetSize(PANEL_W - 20, 10)
@@ -465,7 +484,7 @@ local function MakePanel()
 	panel:Hide()
 end
 
-local function Fill(q, inDungeonList)
+local function Fill(q, inDungeonList, name)
 	local qdb, zdb = Mods()
 	if not qdb then return false end
 	local area = Direct(qdb, zdb, q)
@@ -473,7 +492,7 @@ local function Fill(q, inDungeonList)
 	local rows, cur, step, total = Chain(qdb, q)
 	-- A quest on its own, no dungeon: no panel (the list says it all).
 	if not (area or lead or rows) then return false end
-	if not panel then MakePanel() end
+	if not panel then MakePanel(name) end
 	panel.title:SetText(Field(qdb, q, "name") or ("Quest " .. q))
 	local y = 10 + 16
 	if area or lead then
@@ -505,8 +524,10 @@ local function Fill(q, inDungeonList)
 		r:SetPoint("TOPRIGHT", panel.content, "TOPRIGHT", 0, -(i - 1) * ROW_H)
 		r.step:SetText(rows[i].step .. ".")
 		local done = Done(x)
+		r.top:SetShown(i == cur)
+		r.bottom:SetShown(i == cur)
 		if i == cur then
-			r.band:SetColorTexture(1, 0.82, 0.1, 0.12)
+			r.band:SetColorTexture(0.08, 0.06, 0.03, 0.85)
 			r.band:Show()
 		elseif done then
 			r.band:SetColorTexture(0.3, 1, 0.3, 0.14)
@@ -515,10 +536,11 @@ local function Fill(q, inDungeonList)
 			r.band:Hide()
 		end
 		r.log:SetText((not done and InLog(x)) and "in log" or "")
+		if i == cur then r.log:SetTextColor(1, 0.82, 0) else r.log:SetTextColor(0.75, 0.75, 0.75) end
 		SetMark(r.elite, Elite(qdb, x) and "elite" or nil)
 		SetMark(r.dungeon, Direct(qdb, zdb, x) and "dungeon" or nil)
 		local lvl = Level(qdb, x)
-		local colour = done and "|cff70a070" or (lvl and ns.LevelHex and ns.LevelHex(lvl, x)) or "|cffffffff"
+		local colour = (i == cur and "|cffffd100") or done and "|cff70a070" or (lvl and ns.LevelHex and ns.LevelHex(lvl, x)) or "|cffffffff"
 		r.text:SetText(colour .. "[" .. (lvl or "?") .. "] " .. (Field(qdb, x, "name") or ("Quest " .. x)) .. "|r")
 		if r.stripe then r.stripe:SetShown(i % 2 == 0) end
 		r:Show()
@@ -527,7 +549,7 @@ local function Fill(q, inDungeonList)
 	-- Every quest of the chain; more than MAX_ROWS scroll (the hovered one in view).
 	local shown = math.min(n, MAX_ROWS)
 	local fits = n <= MAX_ROWS
-	local bar = panel.scroll.ScrollBar or _G["QuestKillXPChainScrollScrollBar"]
+	local bar = panel.scroll.ScrollBar or _G[panel:GetName() .. "ScrollScrollBar"]
 	if bar then bar:SetShown(not fits) end
 	panel.scroll:ClearAllPoints()
 	panel.scroll:SetPoint("TOPLEFT", 8, -(y + 2))
@@ -642,6 +664,32 @@ function ns.TourQuestChain(line, q, inDungeonList, list)
 		panel.pinned = true
 		return true
 	end
+end
+
+-- The quest log's quest page (details: its frame, q: the quest): the chain
+-- beside the map, as long as that page is open. No chain: nothing.
+function ns.LogQuestChain(details, q)
+	if not q then
+		if logPanel then logPanel:Hide() end
+		return
+	end
+	local hover = panel
+	panel = logPanel
+	local ok, shown = pcall(Fill, q, false, "QuestKillXPLogChain")
+	logPanel, panel = panel, hover
+	if not ok then
+		Report(shown)
+		shown = false
+	end
+	if not logPanel then return end
+	if not shown then logPanel:Hide() return end
+	logPanel.docked, logPanel.owner, logPanel.quest = true, details, q
+	local map = _G.WorldMapFrame
+	local beside = (map and map:IsVisible() and map) or details
+	hover, panel = panel, logPanel
+	pcall(Place, beside)
+	panel = hover
+	logPanel:Show()
 end
 
 function ns.ChainFrame()

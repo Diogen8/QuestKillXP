@@ -86,15 +86,17 @@ local function Number(n)
 end
 
 local function RewardXP(id, inLog)
+	-- The game's own number first once the quest is in the log: Forever's quest XP differs from
+	-- Questie's classic table (Tiara of the Deep: game 12,100, Questie 6,050).
+	if inLog and GetQuestLogRewardXP and C_QuestLog and C_QuestLog.SetSelectedQuest then
+		local ok, xp = pcall(GetQuestLogRewardXP, id)
+		xp = ok and tonumber(xp)
+		if xp and xp > 0 then return xp end
+	end
 	local L = _G.QuestieLoader
 	local qxp = L and L._modules and L._modules.QuestXP
 	if qxp and type(qxp.GetQuestLogRewardXP) == "function" then
 		local ok, xp = pcall(qxp.GetQuestLogRewardXP, qxp, id, false)
-		if ok and tonumber(xp) and xp > 0 then return xp end
-	end
-	-- Forever's own quests are missing from Questie's table: the game knows them once in the log.
-	if inLog and GetQuestLogRewardXP and C_QuestLog and C_QuestLog.SetSelectedQuest then
-		local ok, xp = pcall(GetQuestLogRewardXP, id)
 		if ok and tonumber(xp) and xp > 0 then return xp end
 	end
 end
@@ -552,6 +554,8 @@ local function TitleButton(template, parent)
 		titleButtons[parent] = b
 	end
 	b.quest = id
+	-- The quest's chain beside the log (QuestChain.lua).
+	if template.questLog and ns.LogQuestChain then ns.LogQuestChain(parent, id and id > 0 and id or nil) end
 	if not id or id <= 0 then b:Hide() return end
 	-- Right after the title's text (kept inside the title's width).
 	local width = title:GetWidth() or 0
