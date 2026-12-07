@@ -1,9 +1,9 @@
 ## Interface: 11509, 20506, 16001
 ## Title: John Dezzer's Adventurer Assistant
-## Notes: XP bar with kill and quest XP, quests for you by zone, quest details from the map, XP and order on the quest tracker, kills and XP in mob tooltips, /way, quick mail attachments.
-## Version: 0.3.0
+## Notes: XP bar with kill and quest XP, quests for you by zone, quest details from the map, XP and order on the quest tracker, kills and XP in mob tooltips, /way, quick mail attachments, auction prices and market moves.
+## Version: 0.4.0
 ## Author: John Dezzer
-## OptionalDeps: Questie
+## OptionalDeps: Questie, Auctionator
 ## SavedVariables: QuestKillXPGlobal
 ## SavedVariablesPerCharacter: QuestKillXPDB
 ## X-Category: Quests
@@ -11,6 +11,7 @@
 ## X-Website: https://github.com/johndezzer/JohnDezzerAdventurerAssistant
 
 Errors.lua
+Look.lua
 QuestKillXP.lua
 Damage.lua
 Way.lua
@@ -21,4 +22,7 @@ Data\QuestDescriptions.lua
 QuestWowhead.lua
 Mail.lua
 BagValue.lua
+BankView.lua
+AuctionSell.lua
+Market.lua
 Intro.lua

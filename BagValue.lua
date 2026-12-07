@@ -6,6 +6,7 @@
 --    when the bags open or loot arrives. One move at a time, waiting for the game
 --    to unlock each slot; stops in combat or if you pick something up.
 -- Only PickupContainerItem: nothing protected.
+local _, ns = ...
 local Container = C_Container or {}
 
 local function LastBag()
@@ -151,6 +152,15 @@ local GROUP_GEAR, GROUP_USE, GROUP_CRAFT, GROUP_RECIPE, GROUP_ITEM, GROUP_QUEST,
 -- 2026-12-07); sorted first, laid out apart (Places).
 local GROUP_HOME = 0
 local HEARTHSTONE = 6948
+-- Hunters' arrows and bullets, warlocks' soul shards: sections of their own,
+-- between Use and Crafting (user, 2026-12-07: their bags' slots hung in rows
+-- under the grid). The quiver's and pouch's empty slots go into Ammo, the
+-- soul bag's into Shards, as the reagent bag's go into Crafting.
+local GROUP_AMMO, GROUP_SOUL = 2.3, 2.6
+-- Their bags hold nothing else: no other empty slots drawn among them (user,
+-- 2026-12-07: a 14-slot soul bag showed a 15th cell).
+local function OwnSlots(g) return g == GROUP_AMMO or g == GROUP_SOUL end
+local SOUL_SHARD = 6265
 
 local function IsJunk(t, bag, slot)
 	local S = _G.Scrap
@@ -210,18 +220,29 @@ end
 
 local function Group(t, bag, slot)
 	if IsHearthstone(t.itemID) then return GROUP_HOME end
+	if t.itemID == SOUL_SHARD then return GROUP_SOUL end
+	-- Incendicite Ore: Other, by hand (user, 2026-12-08); the game calls it
+	-- a quest item.
+	if t.itemID == 3340 or (t.hyperlink and t.hyperlink:find("[Incendicite Ore]", 1, true)) then return GROUP_ITEM end
 	if IsJunk(t, bag, slot) then return GROUP_JUNK end
 	if IsQuest(t, bag, slot) then return GROUP_QUEST end
 	-- Waylaid Crates are filled with crafting goods: Crafting, not Use
 	-- (user, 2026-12-07).
 	if IsCrate(t) then return GROUP_CRAFT end
 	local class = ClassOf(t.itemID)
+	if class == 6 then return GROUP_AMMO end
 	if class == 2 or class == 4 then return GROUP_GEAR end
 	if class == 0 then return GROUP_USE end
 	if class == 9 then return GROUP_RECIPE end
 	if class == 5 or class == 7 or IsCraftingReagent(t.itemID) then return GROUP_CRAFT end
+	-- Ore the game files under something else (Incendicite Ore): Crafting
+	-- too (user, 2026-12-07).
+	local name = t.hyperlink and t.hyperlink:match("%[(.-)%]")
+	if name and name:find(" Ore$") then return GROUP_CRAFT end
 	return GROUP_ITEM
 end
+
+ns.bagGroup = Group
 
 -- Section colours: one frame and a light fill per section in the Combined
 -- Backpack (ShowLabels); in single bags a frame and tint per item. Scrap's
@@ -229,11 +250,16 @@ end
 local LOOK = {
 	[GROUP_GEAR] = { color = { 1, 0.55, 0.1 }, tint = 0.15 },
 	[GROUP_USE] = { color = { 0.2, 0.9, 0.85 }, tint = 0.15 },
+	[GROUP_AMMO] = { color = { 0.85, 0.7, 0.45 }, tint = 0.15 },
+	[GROUP_SOUL] = { color = { 0.95, 0.35, 0.65 }, tint = 0.15 },
 	[GROUP_CRAFT] = { color = { 0.35, 0.6, 1 }, tint = 0.18 },
 	[GROUP_RECIPE] = { color = { 0.85, 0.4, 1 }, tint = 0.15 },
+	-- Everything without a section of its own: "Other", white (user, 2026-12-07).
+	[GROUP_ITEM] = { color = { 0.85, 0.85, 0.85 }, tint = 0.08 },
 	[GROUP_QUEST] = { color = { 1, 0.82, 0 }, tint = 0.15 },
 	[GROUP_JUNK] = { color = { 0.75, 0.2, 0.2 }, veil = 0.45 },
 }
+ns.bagLook = LOOK
 
 -- ------------------------------------------------------------ prices
 local shownPrices = false
@@ -280,7 +306,7 @@ local function PriceLabel(btn)
 		e:Hide()
 		edges[i] = e
 	end
-	btn.jdPrice = { fs = fs, bg = bg, dim = dim, edges = edges }
+	btn.jdPrice = { fs = fs, bg = bg, dim = dim, edges = edges, holder = holder }
 	return btn.jdPrice
 end
 
@@ -325,6 +351,7 @@ end
 local function HideLabel(label)
 	label.fs:Hide()
 	label.bg:Hide()
+	if label.trend then label.trend:Hide() end
 	Decorate(label, nil)
 end
 
@@ -341,6 +368,18 @@ local function HidePrices()
 	if totalText then totalText:Hide() end
 	shownPrices = false
 end
+
+-- The font of the game's money line in a bag window.
+local function MoneyFont(host)
+	if not host then return end
+	local money = host.MoneyFrame or (host:GetName() and _G[host:GetName() .. "MoneyFrame"])
+	local copper = money and (money.CopperButton or (money:GetName() and _G[money:GetName() .. "CopperButton"]))
+	local mfs = copper and copper.GetFontString and copper:GetFontString()
+	if not mfs and copper and copper:GetName() then mfs = _G[copper:GetName() .. "Text"] end
+	if mfs and mfs.GetFont then return mfs:GetFont() end
+end
+-- The bank view's totals in the same font (BankView).
+ns.bagMoneyFont = function() return MoneyFont(ContainerFrameCombinedBags) end
 
 local function TotalLabel()
 	local host = ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown() and ContainerFrameCombinedBags
@@ -363,12 +402,7 @@ local function TotalLabel()
 	totalText:SetPoint("LEFT", holder, "LEFT", 0, 0)
 	-- The same font as the game's own money on the right (user, 2026-12-06:
 	-- ours was smaller).
-	local money = host.MoneyFrame or (host:GetName() and _G[host:GetName() .. "MoneyFrame"])
-	local copper = money and (money.CopperButton or (money:GetName() and _G[money:GetName() .. "CopperButton"]))
-	local mfs = copper and copper.GetFontString and copper:GetFontString()
-	if not mfs and copper and copper:GetName() then mfs = _G[copper:GetName() .. "Text"] end
-	local font, size, flags
-	if mfs and mfs.GetFont then font, size, flags = mfs:GetFont() end
+	local font, size, flags = MoneyFont(host)
 	if font and size then
 		totalText:SetFont(font, size, flags)
 	else
@@ -439,6 +473,25 @@ end
 -- shrinking every price to fit the longest made them all tiny). A price too
 -- long for its cell (gold items) leaves out copper, then silver; the item's
 -- tooltip has the exact price.
+-- No vendor price: the auction price Auctionator keeps (one item), shown
+-- light blue; none either: a grey dash, it does not sell (user, 2026-12-07:
+-- "where is the price?").
+local function AuctionPrice(id, link)
+	local api = Auctionator and Auctionator.API and Auctionator.API.v1
+	if not api then return end
+	local ok, p
+	if link and api.GetAuctionPriceByItemLink then
+		ok, p = pcall(api.GetAuctionPriceByItemLink, "JohnDezzerAdventurerAssistant", link)
+	end
+	if not (ok and type(p) == "number" and p > 0) and id and api.GetAuctionPriceByItemID then
+		ok, p = pcall(api.GetAuctionPriceByItemID, "JohnDezzerAdventurerAssistant", id)
+	end
+	if ok and type(p) == "number" and p > 0 then return p end
+end
+ns.bagAuctionPrice = AuctionPrice
+local NO_SALE = "|cff808080-|r"
+ns.bagNoSale = NO_SALE
+
 local function FitPrice(btn, fs, value)
 	local font = fs:GetFont()
 	fs.baseSize = fs.baseSize or select(2, fs:GetFont()) or 10
@@ -449,6 +502,9 @@ local function FitPrice(btn, fs, value)
 		if (fs:GetStringWidth() or 0) <= room then return end
 	end
 end
+
+-- For the Bank and Guild bank tabs (BankView.lua).
+ns.bagSellPrice, ns.bagShort, ns.bagCoins, ns.bagStrip = SellPrice, Short, Coins, STRIP
 
 local Plan -- below, with the sorting
 local VisualPlan -- below, before the layout
@@ -486,11 +542,26 @@ local function ShowPrices()
 			if not counted[key] then counted[key] = true total = total + v end
 		end
 		if v and v > 0 and not filtered and not btn.jdHalf then
+			label.fs:SetTextColor(1, 1, 1)
 			FitPrice(btn, label.fs, v)
 			shown[#shown + 1] = label.fs
 			label.fs:Show()
+		elseif v == 0 and not filtered and not btn.jdHalf then
+			local a = AuctionPrice(t.itemID, t.hyperlink)
+			if a then
+				label.fs:SetTextColor(0.45, 0.8, 1)
+				FitPrice(btn, label.fs, a * (t.stackCount or 1))
+			else
+				label.fs:SetTextColor(1, 1, 1)
+				label.fs:SetText(NO_SALE)
+			end
+			label.fs:Show()
 		else
 			label.fs:Hide()
+		end
+		-- Its auction price moved a lot: an arrow in the corner (Market.lua).
+		if ns.marketMark then
+			ns.marketMark(label, (t and not filtered and not btn.jdHalf) and t or nil)
 		end
 	end
 	local tl = TotalLabel()
@@ -837,6 +908,12 @@ local function AutoSortOff()
 	return type(QuestKillXPDB) == "table" and QuestKillXPDB.noBagSort and true or false
 end
 
+-- Sections as rows instead of columns ("Rows" under the bag's tabs, BankView).
+local function RowsOn()
+	-- Rows unless turned off (user, 2026-12-07: rows by default).
+	return not (type(QuestKillXPDB) == "table" and QuestKillXPDB.bagRows == false)
+end
+
 -- Items are no longer moved (user, 2026-12-07: moving them only while the
 -- bags were closed left them mixed every time the layout changed): the
 -- Combined Backpack shows every cell where its item belongs (VisualPlan).
@@ -866,8 +943,26 @@ end
 VisualPlan = function()
 	local C = Columns()
 	local items, empties, home = {}, {}, nil
+	local ammoEmpty, soulEmpty = {}, {}
 	for bag = 0, LastBag() do
-		if PlainBag(bag) then
+		if not PlainBag(bag) then
+			-- Quiver, ammo pouch (families 1, 2) or soul bag (4).
+			local ok, _, family = pcall(Container.GetContainerNumFreeSlots, bag)
+			local soul = ok and type(family) == "number" and math.floor(family / 4) % 2 == 1
+			for slot = 1, NumSlots(bag) do
+				local cell = { bag = bag, slot = slot, key = bag .. ":" .. slot }
+				local t = Item(bag, slot)
+				if t then
+					local g = Group(t, bag, slot)
+					if g == GROUP_HOME then g = GROUP_ITEM end
+					items[#items + 1] = { cell = cell, t = t, v = StackValue(t) or -1, key = Key(t), g = g }
+				elseif soul then
+					soulEmpty[#soulEmpty + 1] = cell
+				else
+					ammoEmpty[#ammoEmpty + 1] = cell
+				end
+			end
+		else
 			for slot = 1, NumSlots(bag) do
 				local cell = { bag = bag, slot = slot, key = bag .. ":" .. slot }
 				local t = Item(bag, slot)
@@ -904,17 +999,15 @@ VisualPlan = function()
 	end
 	local pos, blockOf = {}, {}
 	if home then pos[home.key] = { home = true } end
-	local N = #items + #empties + #reagentEmpty
+	local N = #items + #empties + #reagentEmpty + #ammoEmpty + #soulEmpty
 	if N == 0 then return pos, blockOf, 0 end
 	-- Sorting off: the game's order, row after row.
 	if AutoSortOff() then
 		local k = 0
 		for bag = 0, LastBag() do
-			if PlainBag(bag) then
-				for slot = 1, NumSlots(bag) do
-					pos[bag .. ":" .. slot] = { row = math.floor(k / C), col = k % C }
-					k = k + 1
-				end
+			for slot = 1, NumSlots(bag) do
+				pos[bag .. ":" .. slot] = { row = math.floor(k / C), col = k % C }
+				k = k + 1
 			end
 		end
 		if absorbed then
@@ -935,20 +1028,23 @@ VisualPlan = function()
 		end
 		last.list[#last.list + 1] = it
 	end
-	if #reagentEmpty > 0 then
-		local craft
-		for _, gr in ipairs(groups) do
-			if gr.g == GROUP_CRAFT then craft = gr end
-		end
-		if not craft then
-			craft = { g = GROUP_CRAFT, list = {} }
-			local at = #groups + 1
-			for i, gr in ipairs(groups) do
-				if gr.g > GROUP_CRAFT then at = i break end
+	for _, part in ipairs({ { GROUP_AMMO, ammoEmpty }, { GROUP_SOUL, soulEmpty }, { GROUP_CRAFT, reagentEmpty } }) do
+		local g, blanks = part[1], part[2]
+		if #blanks > 0 then
+			local into
+			for _, gr in ipairs(groups) do
+				if gr.g == g then into = gr end
 			end
-			table.insert(groups, at, craft)
+			if not into then
+				into = { g = g, list = {} }
+				local at = #groups + 1
+				for i, gr in ipairs(groups) do
+					if gr.g > g then at = i break end
+				end
+				table.insert(groups, at, into)
+			end
+			for _, cell in ipairs(blanks) do into.list[#into.list + 1] = { cell = cell, blank = true } end
 		end
-		for _, cell in ipairs(reagentEmpty) do craft.list[#craft.list + 1] = { cell = cell, blank = true } end
 	end
 	-- Waylaid Crates in Crafting: columns of their own after the other
 	-- crafting goods (user, 2026-12-07). The list: goods, crates, then the
@@ -972,6 +1068,80 @@ VisualPlan = function()
 			end
 			gr.list = list
 		end
+	end
+	-- Rows (user, 2026-12-07: "test horizontal rows"): each section a band
+	-- across the whole width, its label above it, items row after row; the
+	-- empty slots first fill each section's last row, the rest in rows of
+	-- their own at the bottom. band: how many labels are above the cell.
+	if RowsOn() then
+		-- The empty slots shared by section size (user, 2026-12-07: not in
+		-- order, Use got them all), each no more than it takes to fill its
+		-- last row; Ammo and Shards none. What is left: rows at the bottom.
+		local open, left = {}, #empties
+		for _, gr in ipairs(groups) do
+			gr.empty = 0
+			gr.free = (C - #gr.list % C) % C
+			if gr.free > 0 and not OwnSlots(gr.g) then open[#open + 1] = gr end
+		end
+		while left > 0 and #open > 0 do
+			local size = 0
+			for _, gr in ipairs(open) do size = size + #gr.list end
+			local rest, filled = {}, 0
+			for _, gr in ipairs(open) do
+				if left * #gr.list / size >= gr.free then
+					gr.empty = gr.free
+					filled = filled + gr.free
+				else
+					rest[#rest + 1] = gr
+				end
+			end
+			if filled == 0 then
+				local given = 0
+				for _, gr in ipairs(open) do
+					local share = left * #gr.list / size
+					gr.empty = math.floor(share)
+					gr.rest = share - gr.empty
+					given = given + gr.empty
+				end
+				table.sort(rest, function(x, y)
+					if x.rest ~= y.rest then return x.rest > y.rest end
+					return #x.list > #y.list
+				end)
+				for k = 1, left - given do rest[k].empty = rest[k].empty + 1 end
+				left = 0
+			else
+				left = left - filled
+			end
+			open = rest
+		end
+		local row, regions, e = 0, {}, 1
+		for band, gr in ipairs(groups) do
+			local k = 0
+			local function At(cell)
+				pos[cell.key] = { row = row + math.floor(k / C), col = k % C, band = band - 1 }
+				k = k + 1
+			end
+			for _, it in ipairs(gr.list) do
+				At(it.cell)
+				if it.blank then blockOf[it.cell.key] = gr.g end
+			end
+			for _ = 1, gr.empty do
+				if not empties[e] then break end
+				blockOf[empties[e].key] = gr.g
+				At(empties[e])
+				e = e + 1
+			end
+			local rows = math.max(1, math.ceil(k / C))
+			regions[#regions + 1] = { g = gr.g, col0 = 0, cols = C, row0 = row, rows = rows, band = band - 1 }
+			row = row + rows
+		end
+		local k = 0
+		while empties[e] do
+			pos[empties[e].key] = { row = row + math.floor(k / C), col = k % C, band = #groups }
+			k, e = k + 1, e + 1
+		end
+		if k > 0 then row = row + math.ceil(k / C) end
+		return pos, blockOf, row, regions
 	end
 	-- Columns a section needs at R rows; with crates, the goods' last column
 	-- is padded (empty slots may fill it) and the crates start a new one.
@@ -1067,7 +1237,7 @@ VisualPlan = function()
 	local left, open = #empties, {}
 	for _, gr in ipairs(groups) do
 		gr.empty = 0
-		if gr.free > 0 then open[#open + 1] = gr end
+		if gr.free > 0 and not OwnSlots(gr.g) then open[#open + 1] = gr end
 	end
 	while left > 0 and #open > 0 do
 		local size = 0
@@ -1216,8 +1386,10 @@ local lastLayout
 LABEL_H = 12
 local LABEL_TEXT = {
 	[GROUP_GEAR] = "Gear", [GROUP_USE] = "Use", [GROUP_CRAFT] = "Crafting", [GROUP_RECIPE] = "Recipes",
+	[GROUP_AMMO] = "Ammo", [GROUP_SOUL] = "Shards",
 	[GROUP_ITEM] = "Other", [GROUP_QUEST] = "Quest", [GROUP_JUNK] = "Scrap",
 }
+ns.bagLabels = LABEL_TEXT
 
 -- With them, one frame round each section's columns and a light fill of its
 -- colour behind them, instead of a frame per item (user, 2026-12-07).
@@ -1243,9 +1415,13 @@ function ShowLabels(frame, regions, x0, gy, dx, gap, step, cellH, btnLevel)
 				pool[n] = l
 			end
 			local c = look.color
+			-- Rows: the name at the left, as in All (user, 2026-12-08); columns:
+			-- in the middle.
+			l.fs:ClearAllPoints()
+			if r.row0 then l.fs:SetPoint("LEFT", 4, 0) else l.fs:SetPoint("CENTER", 0, 0) end
 			l:SetFrameLevel(frame:GetFrameLevel() + 5)
 			l:ClearAllPoints()
-			l:SetPoint("TOPLEFT", frame, "TOPLEFT", x0 + r.col0 * dx, gy + LABEL_H + 3)
+			l:SetPoint("TOPLEFT", frame, "TOPLEFT", x0 + r.col0 * dx, gy - (r.y or 0) + LABEL_H + 3)
 			l:SetSize(r.cols * dx - gap, LABEL_H)
 			l.bg:SetColorTexture(c[1] * 0.45, c[2] * 0.45, c[3] * 0.45, 0.9)
 			l.line:SetColorTexture(c[1], c[2], c[3], 1)
@@ -1279,8 +1455,8 @@ function ShowLabels(frame, regions, x0, gy, dx, gap, step, cellH, btnLevel)
 			-- Round the label and every row the section uses, price strips
 			-- included; a little out into the gap between columns.
 			local b, pad = l.box, math.max(0, math.min(2, math.floor((gap - 1) / 2)))
-			local top = gy + LABEL_H + 3 + 1
-			local bottom = gy - math.max(0, (r.rows or 1) - 1) * step - cellH - (STRIP - 1) - pad
+			local top = gy - (r.y or 0) + LABEL_H + 3 + 1
+			local bottom = gy - (r.y or 0) - math.max(0, (r.rows or 1) - 1) * step - cellH - (STRIP - 1) - pad
 			b:SetFrameLevel(math.max(frame:GetFrameLevel() + 1, btnLevel or 0))
 			b:ClearAllPoints()
 			b:SetPoint("TOPLEFT", frame, "TOPLEFT", x0 + r.col0 * dx - pad, top)
@@ -1352,6 +1528,8 @@ local function LayoutCombined(frame)
 	local dx = C > 1 and (xs[2] - xs[1]) or ((btns[1]:GetWidth() or 37) + 5)
 	local pitch = #ys > 1 and (ys[1] - ys[2]) or ((btns[1]:GetHeight() or 37) + 5)
 	local x0, y0 = xs[1], ys[1]
+	-- The bank view's cells the same size (BankView).
+	ns.bagCell = { w = btns[1]:GetWidth() or 37, dx = dx, pitch = pitch }
 	-- Our columns follow the game's count (kept, for sorting while closed).
 	if C >= 4 and C ~= Columns() then
 		if type(QuestKillXPDB) == "table" then QuestKillXPDB.bagCols = C end
@@ -1421,11 +1599,22 @@ local function LayoutCombined(frame)
 		gy = y0 - labelRoom
 	end
 	local shift = y0 - gy
+	-- Rows: each label below the first takes a band of height of its own.
+	local BAND = labelRoom + 4
+	local function Y(s) return gy - s.row * (pitch + STRIP) - (s.band or 0) * BAND end
+	local bands = 0
+	for _, v in pairs(pos) do
+		if v.band then bands = math.max(bands, v.band) end
+	end
 	-- How deep each section goes: its deepest cell.
 	for _, r in ipairs(regions or {}) do
-		r.rows = 0
-		for _, v in pairs(pos) do
-			if v.col and v.col >= r.col0 and v.col < r.col0 + r.cols then r.rows = math.max(r.rows, v.row + 1) end
+		if r.row0 then
+			r.y = r.row0 * (pitch + STRIP) + r.band * BAND
+		else
+			r.rows = 0
+			for _, v in pairs(pos) do
+				if v.col and v.col >= r.col0 and v.col < r.col0 + r.cols then r.rows = math.max(r.rows, v.row + 1) end
+			end
 		end
 	end
 	ShowLabels(frame, regions, x0, gy, dx, dx - (btns[1]:GetWidth() or 37), pitch + STRIP, cellH,
@@ -1446,7 +1635,7 @@ local function LayoutCombined(frame)
 				Put(b, x0 - dx - 4, y0)
 			end
 		elseif s and s.col then
-			Put(b, x0 + s.col * dx, gy - s.row * (pitch + STRIP))
+			Put(b, x0 + s.col * dx, Y(s))
 			rows = math.max(rows, s.row + 1)
 		else
 			extra[#extra + 1] = b
@@ -1462,7 +1651,7 @@ local function LayoutCombined(frame)
 			if s and s.col then
 				if b:GetFrameLevel() ~= level then b:SetFrameLevel(level) end
 				if b.jdPrice then b.jdPrice.fs:GetParent():SetFrameLevel(level + 5) end
-				Put(b, x0 + s.col * dx, gy - s.row * (pitch + STRIP))
+				Put(b, x0 + s.col * dx, Y(s))
 				rows = math.max(rows, s.row + 1)
 			end
 		end
@@ -1474,14 +1663,14 @@ local function LayoutCombined(frame)
 	end)
 	for k, b in ipairs(extra) do
 		local r, c = rows + math.floor((k - 1) / C), (k - 1) % C
-		Put(b, x0 + c * dx, gy - r * (pitch + STRIP))
+		Put(b, x0 + c * dx, Y({ row = r, band = bands }))
 	end
 	local allRows = rows + math.ceil(#extra / C)
 	local h = frame:GetHeight() or 0
 	local heightOurs = frame.jdH and math.abs(h - frame.jdH) < 0.01
 	local base = heightOurs and frame.jdBaseH or h
 	frame.jdBaseH = base
-	frame.jdH = base - #ys * pitch + allRows * (pitch + STRIP) + shift
+	frame.jdH = base - #ys * pitch + allRows * (pitch + STRIP) + shift + bands * BAND
 	frame:SetHeight(frame.jdH)
 	lastLayout = { at = date("%H:%M:%S"), buttons = #btns, gameCols = C, gameRows = #ys, dx = dx,
 		pitch = pitch, rows = rows, extra = #extra, reset = reset, shift = shift }
@@ -1584,7 +1773,9 @@ local hiddenTill = {}
 local function ShowAgain()
 	for fr in pairs(hiddenTill) do
 		hiddenTill[fr] = nil
-		if fr.SetAlpha then fr:SetAlpha(1) end
+		-- The Bank or Guild bank tab shown in its place (BankView.lua): stays unseen.
+		local away = ns.bagAway and ns.bagAway()
+		if fr.SetAlpha then fr:SetAlpha(away and 0 or 1) end
 	end
 end
 
@@ -1599,6 +1790,7 @@ local function SoonSpread()
 		if not ok and QuestKillXP_ReportError then QuestKillXP_ReportError("BagValue spread", err) end
 	end)
 end
+ns.bagRelayout = SoonSpread
 
 -- ------------------------------------------------------------ wiring
 local function OnBagShow(fr)
@@ -1646,6 +1838,16 @@ local function WatchBagFrames()
 	for i = 1, (NUM_CONTAINER_FRAMES or 13) do frames[#frames + 1] = _G["ContainerFrame" .. i] end
 	for _, f in pairs(frames) do
 		if f then
+			-- Opaque (user, 2026-12-08: the quest tracker behind showed
+			-- through): a black base under the frame's own background.
+			local base = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+			base:SetColorTexture(0, 0, 0, 1)
+			if f.Bg then
+				base:SetAllPoints(f.Bg)
+			else
+				base:SetPoint("TOPLEFT", 4, -20)
+				base:SetPoint("BOTTOMRIGHT", -4, 4)
+			end
 			f:HookScript("OnShow", OnBagShow)
 			f:HookScript("OnHide", OnBagHide)
 			f:HookScript("OnShow", function(self) LogFrame(self, "show") end)
@@ -1678,13 +1880,15 @@ local function SoonRefresh()
 		RefreshPrices()
 	end)
 end
+ns.bagRefresh = SoonRefresh -- after an Auctionator scan (Market.lua)
 
 -- ------------------------------------------------------------ debug dump
 -- Written into QuestKillXPDB.bagDebug on every /reload and logout, so the
 -- bags can be checked from the saved file instead of guessed (user,
 -- 2026-12-07): settings, the layout, every item with its section, value and
 -- wanted place, which items are not where they should be, the sort log.
-local GROUP_NAME = { [0] = "home", "gear", "use", "craft", "recipe", "other", "quest", "junk" }
+local GROUP_NAME = { [0] = "home", "gear", "use", "craft", "recipe", "other", "quest", "junk",
+	[GROUP_AMMO] = "ammo", [GROUP_SOUL] = "shards" }
 
 local function ItemName(t)
 	local name = t.hyperlink and t.hyperlink:match("%[(.-)%]")
@@ -1717,7 +1921,7 @@ local function Dump()
 	local list = {}
 	local dumpBags = {}
 	for bag = 0, LastBag() do
-		if PlainBag(bag) then dumpBags[#dumpBags + 1] = bag end
+		dumpBags[#dumpBags + 1] = bag
 	end
 	if Absorbed() then dumpBags[#dumpBags + 1] = REAGENT_BAG end
 	for _, bag in ipairs(dumpBags) do

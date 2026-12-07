@@ -412,8 +412,53 @@ local function Layout()
 	box:SetHeight(math.min(y + PAD_T + PAD_B, UIParent:GetHeight() * UIParent:GetEffectiveScale() / box:GetEffectiveScale() - 20))
 end
 
-local function Show(id)
+-- Opened from one of our lists (user, 2026-12-08): beside the list it came
+-- from ("right": the zone's quest list, the second level) or under it
+-- ("below": the chain panel, the third). Put where the list is now, and
+-- held to the window the lists hang from (Root), so it goes along when that
+-- is dragged (user, 2026-12-08); not to the list itself: the chain panel
+-- goes and moves with the mouse.
+local function Root(f)
+	for _ = 1, 10 do
+		local parent = f:GetParent()
+		if parent and parent ~= UIParent then
+			f = parent
+		else
+			-- A frame of UIParent's hung on another (the chain panel on the
+			-- list): follow what it hangs on.
+			local _, rel = f:GetPoint(1)
+			if rel and rel ~= UIParent and rel ~= f then f = rel else break end
+		end
+	end
+	return f
+end
+
+local function PlaceBy(anchor, where)
+	local l, r, t, b = anchor:GetLeft(), anchor:GetRight(), anchor:GetTop(), anchor:GetBottom()
+	if not (l and r and t and b) then return end
+	local k = anchor:GetEffectiveScale() / box:GetEffectiveScale()
+	local x, y
+	if where == "below" then
+		x, y = l * k, b * k - 2
+	else
+		x, y = r * k + 2, t * k
+	end
+	box:ClearAllPoints()
+	local root = Root(anchor)
+	local rl, rt = root:GetLeft(), root:GetTop()
+	if root ~= UIParent and rl and rt then
+		local rk = root:GetEffectiveScale() / box:GetEffectiveScale()
+		box:SetPoint("TOPLEFT", root, "TOPLEFT", x - rl * rk, y - rt * rk)
+	else
+		box:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+	end
+end
+
+-- anchor, where: see PlaceBy; without them the box stays where it was.
+local function Show(id, anchor, where)
 	if not box then MakeBox() end
+	if anchor then pcall(PlaceBy, anchor, where) end
+	box.fromList = anchor ~= nil
 	local name = QuestName(id)
 	local level = tonumber(Query(id, "questLevel"))
 	box.url = URL .. id
@@ -445,6 +490,11 @@ end
 
 -- The "Quests for you" table opens this page when a quest in its list is clicked.
 _G.QuestKillXP_ShowQuest = Show
+-- Shut when its list goes (another zone, the list closed: user, 2026-12-08:
+-- it covered the next list); one opened elsewhere stays.
+function ns.HideListQuest()
+	if box and box:IsShown() and box.fromList then box:Hide() end
+end
 
 -- ------------------------------------------------------------ link only
 -- A "Wowhead" button right of the quest's title on the game's quest pages
