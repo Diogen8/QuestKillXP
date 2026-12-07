@@ -244,7 +244,7 @@ end
 
 ns.bagGroup = Group
 
--- Section colours: one frame and a light fill per section in the Combined
+-- Section colours: one frame per section in the Combined
 -- Backpack (ShowLabels); in single bags a frame and tint per item. Scrap's
 -- items get a dark veil.
 local LOOK = {
@@ -449,7 +449,11 @@ local function ScaleBags()
 			-- multiplied last time.
 			if not fr.jdScaled or math.abs(cur - fr.jdScaled) > 0.001 then fr.jdGame = cur end
 			local want = (fr.jdGame or cur) * BAG_SCALE * BAG_SIZE
-			if math.abs(cur - want) > 0.001 then fr:SetScale(want) end
+			if math.abs(cur - want) > 0.001 then
+				fr:SetScale(want)
+				-- A dragged window stays where it was on screen.
+				if ns.bagPlaceMoved then pcall(ns.bagPlaceMoved, fr) end
+			end
 			fr.jdScaled = want
 		end
 	end
@@ -1391,8 +1395,8 @@ local LABEL_TEXT = {
 }
 ns.bagLabels = LABEL_TEXT
 
--- With them, one frame round each section's columns and a light fill of its
--- colour behind them, instead of a frame per item (user, 2026-12-07).
+-- With them, one frame round each section's columns, instead of a frame per
+-- item (user, 2026-12-07); no fill behind them (user, 2026-12-08).
 function ShowLabels(frame, regions, x0, gy, dx, gap, step, cellH, btnLevel)
 	frame.jdLabels = frame.jdLabels or {}
 	local pool = frame.jdLabels
@@ -1461,7 +1465,7 @@ function ShowLabels(frame, regions, x0, gy, dx, gap, step, cellH, btnLevel)
 			b:ClearAllPoints()
 			b:SetPoint("TOPLEFT", frame, "TOPLEFT", x0 + r.col0 * dx - pad, top)
 			b:SetSize(r.cols * dx - gap + 2 * pad, top - bottom)
-			b.bg:SetColorTexture(c[1], c[2], c[3], 0.12)
+			b.bg:Hide() -- frame only, no fill: it was too loud (user, 2026-12-08)
 			for _, e in ipairs(b.edges) do e:SetColorTexture(c[1], c[2], c[3], 0.9) end
 			b:Show()
 		end
@@ -1676,7 +1680,7 @@ local function LayoutCombined(frame)
 		pitch = pitch, rows = rows, extra = #extra, reset = reset, shift = shift }
 end
 
--- The reagent bag in a window of its own: one Crafting frame and fill round
+-- The reagent bag in a window of its own: one Crafting frame round
 -- all its slots, like the Crafting section of the Combined Backpack, no frame
 -- per item (user, 2026-12-07).
 local function BoxReagentBag(frame)
@@ -1721,7 +1725,7 @@ local function BoxReagentBag(frame)
 	box:ClearAllPoints()
 	box:SetPoint("TOPLEFT", frame, "TOPLEFT", left - fl - pad, top - ft + pad)
 	box:SetSize(right - left + 2 * pad, top - bottom + 2 * pad)
-	box.bg:SetColorTexture(c[1], c[2], c[3], 0.12)
+	box.bg:Hide() -- frame only, no fill (user, 2026-12-08)
 	for _, e in ipairs(box.edges) do e:SetColorTexture(c[1], c[2], c[3], 0.9) end
 	box:Show()
 end
@@ -1833,11 +1837,95 @@ local function LogFrame(fr, what)
 	if #frameLog > 60 then table.remove(frameLog, 1) end
 end
 
+-- Bag windows dragged anywhere on screen (user, 2026-12-08), each where it was
+-- left: kept per window in screen pixels (our scale changes as prices grow),
+-- its top left corner, put back after the game lines the bags up again.
+local function BagPos()
+	QuestKillXPDB = QuestKillXPDB or {}
+	QuestKillXPDB.bagPos = QuestKillXPDB.bagPos or {}
+	return QuestKillXPDB.bagPos
+end
+
+local function PlaceMoved(fr)
+	local name = fr and fr:GetName()
+	local p = name and BagPos()[name]
+	if not p then return end
+	local s = fr:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	if s <= 0 then return end
+	fr:ClearAllPoints()
+	fr:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", p.x / s, p.y / s)
+end
+ns.bagPlaceMoved = PlaceMoved
+
+local function PlaceAllMoved()
+	local frames = { ContainerFrameCombinedBags }
+	for i = 1, (NUM_CONTAINER_FRAMES or 13) do frames[#frames + 1] = _G["ContainerFrame" .. i] end
+	for _, fr in pairs(frames) do
+		if fr and fr:IsShown() then pcall(PlaceMoved, fr) end
+	end
+end
+
+local function MakeMovable(fr)
+	fr:SetMovable(true)
+	fr:RegisterForDrag("LeftButton")
+	fr:HookScript("OnDragStart", function(self)
+		-- Kept on screen while dragged only: the reagent bag is put off
+		-- screen to hide it (HideReagentFrame).
+		self:SetClampedToScreen(true)
+		if self:IsMovable() then pcall(self.StartMoving, self) end
+	end)
+	fr:HookScript("OnDragStop", function(self)
+		self:StopMovingOrSizing()
+		self:SetClampedToScreen(false)
+		-- Ours to keep, not the game's layout cache.
+		if self.SetUserPlaced then pcall(self.SetUserPlaced, self, false) end
+		local name, left, top = self:GetName(), self:GetLeft(), self:GetTop()
+		if not (name and left and top) then return end
+		local s = self:GetEffectiveScale() / UIParent:GetEffectiveScale()
+		BagPos()[name] = { x = left * s, y = top * s }
+		PlaceMoved(self)
+	end)
+	-- The bag settings menu on a right click (user, 2026-12-08: a left one
+	-- on the title opened it and the window would not drag). The game routes
+	-- a press anywhere on the title bar to the portrait's dropdown.
+	local function RightOnly(_, button, event)
+		return event == "GLOBAL_MOUSE_DOWN" and button == "RightButton"
+	end
+	local portrait = fr.PortraitButton
+	if portrait and portrait.RegisterForMouse then
+		portrait:RegisterForMouse("RightButtonDown", "RightButtonUp")
+		portrait.HandlesGlobalMouseEvent = RightOnly
+	end
+	for _, child in ipairs({ fr:GetChildren() }) do
+		if child.routeToSibling == "PortraitButton" and child.GetRouteSibling then
+			child:SetScript("OnMouseDown", function(self, button)
+				if button ~= "RightButton" then return end
+				local p = self:GetRouteSibling()
+				if p and DropdownButtonMixin and DropdownButtonMixin.OnMouseDown_Intrinsic then
+					DropdownButtonMixin.OnMouseDown_Intrinsic(p, button)
+				end
+			end)
+			child.HandlesGlobalMouseEvent = RightOnly
+			-- A drag on the title bar moves the window.
+			child:RegisterForDrag("LeftButton")
+			child:SetScript("OnDragStart", function(self)
+				local h = fr:GetScript("OnDragStart")
+				if h then h(fr) end
+			end)
+			child:SetScript("OnDragStop", function(self)
+				local h = fr:GetScript("OnDragStop")
+				if h then h(fr) end
+			end)
+		end
+	end
+end
+
 local function WatchBagFrames()
 	local frames = { ContainerFrameCombinedBags }
 	for i = 1, (NUM_CONTAINER_FRAMES or 13) do frames[#frames + 1] = _G["ContainerFrame" .. i] end
 	for _, f in pairs(frames) do
 		if f then
+			pcall(MakeMovable, f)
 			-- Opaque (user, 2026-12-08: the quest tracker behind showed
 			-- through): a black base under the frame's own background.
 			local base = f:CreateTexture(nil, "BACKGROUND", nil, -8)
@@ -1974,10 +2062,18 @@ f:SetScript("OnEvent", function(_, event)
 			return
 		end
 		if event == "PLAYER_LOGIN" then
+			-- Always the Combined Backpack (user, 2026-12-08): the separate
+			-- bags piled up over the screen. Turned back on at every login.
+			if C_CVar and C_CVar.GetCVarBool and not C_CVar.GetCVarBool("combinedBags") then
+				pcall(C_CVar.SetCVar, "combinedBags", "1")
+			elseif not C_CVar and GetCVarBool and not GetCVarBool("combinedBags") then
+				pcall(SetCVar, "combinedBags", "1")
+			end
 			WatchBagFrames()
 			if type(UpdateContainerFrameAnchors) == "function" then
 				hooksecurefunc("UpdateContainerFrameAnchors", function()
 					pcall(ScaleBags)
+					PlaceAllMoved()
 					local rf = Absorbed() and ReagentFrame()
 					if rf then pcall(HideReagentFrame, rf) end
 					SoonSpread()

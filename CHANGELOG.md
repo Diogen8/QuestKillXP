@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Bags: the windows can be dragged by the title bar anywhere on screen and stay where you leave them; the bag settings menu opens with a right click.
+- Bags: always the Combined Backpack, turned back on at login if the bags were split.
+- Combined Backpack: sections keep their coloured frame, no fill behind them.
+
 ## 0.4.0
 
 - Auction house, Sell tab, gear: the auctions exactly like yours (same suffix and item level) at the top, a gold line, then the other variants. The price put in for you is the cheapest exact one that is not a dump.
