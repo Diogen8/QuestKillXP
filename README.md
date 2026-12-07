@@ -173,9 +173,10 @@ Esc → Options → AddOns → John Dezzer's Adventurer Assistant:
 - Questie and QuestieDB.
 - Addon errors are printed in chat, so nothing fails silently. Found a bug? [Open an issue](https://github.com/johndezzer/JohnDezzerAdventurerAssistant/issues).
 
-## Credits
+## Thanks
 
-- The [Questie](https://github.com/Questie/Questie) team: quest, mob and XP data come from Questie at run time.
+- The [Questie](https://github.com/Questie/Questie) team (Aero, Logon, Muehe, TheCrux (BreakBB), Drejjmit, Dyaxler, Cheeq, TechnoHunter, Yttrium and everyone else): quest, mob and XP data come from Questie at run time.
+- [QuestieDB](https://www.curseforge.com/wow/addons/questiedb), code by Logonz: the quest database for Forever.
 - Quest descriptions are Blizzard's own quest texts, collected with the help of the Spoken addon.
 
 ## License
