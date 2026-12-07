@@ -155,9 +155,9 @@ Sending cloth or ore to an alt means dragging stacks into the letter one by one,
 
 Esc → Options → AddOns → John Dezzer's Adventurer Assistant:
 
-- Turn each part on or off, including the **Damage table** (you and your pet, off by default).
-- **Show intro again**: this tour. **Screenshot the intro**: the tour with a screenshot of every step.
-- **Needed addons**: whether Questie and QuestieDB are on.
+- At the top: the addons this one needs (Questie, QuestieDB), and whether each is installed and on.
+- A card for each part, with a picture of it in the game: click the card to turn it on or off. Hover it for what it does. The **Damage table** (you and your pet) is off by default.
+- **Show intro again**: this tour.
 
 ## Requirements
 

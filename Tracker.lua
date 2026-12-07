@@ -162,7 +162,7 @@ local function SumsOnly(tracker)
 	return n, ready, pending, lowest
 end
 
--- Room for the "In progress" row (user chose it, option DB.noReadyShift): the
+-- Room for the "In progress" row (user chose it; always on, no option, 2026-12-07): the
 -- tracker's ready quests one row down. Each ready quest's own frame (block)
 -- gets its anchors moved by SHIFT; a block anchored to another moved one goes
 -- along with it. Out of combat only (blocks may hold quest item buttons).
@@ -1017,7 +1017,7 @@ local function UpdateTrackerXP()
 	PlaceGrip(custom and not isQuestie and tracker and tracker:IsVisible() and not DB.noTrackerXP, trackArea)
 	-- Ready quests a row down for the "In progress" row; once moved, all is
 	-- measured again (our labels follow the moved lines).
-	local want = (stripShown and not DB.noReadyShift) and readyBlocks or {}
+	local want = stripShown and readyBlocks or {}
 	if ShiftBlocks(want) and not reShift then
 		reShift = true
 		pcall(UpdateTrackerXP)
