@@ -140,18 +140,26 @@ A guide or chat says "the cave is at 57, 55"?
 
 Right-click a star to remove it, `/way clear` removes all. The arrow also follows the pin you set on the game's map. The star goes away once you reach it; marks last until logout.
 
-### 13. Mail
+### 13. Bags
 
-![Mail](docs/tour/13-mail.jpg)
+![Bags](docs/tour/13-bags.jpg)
+
+- Under every slot: what the stack sells for at a vendor.
+- The bottom line: the total, and what Scrap will sell.
+- The items in sections, most valuable first: Gear, Use, Crafting, Recipes, Other, Quest, Scrap. Sorting can be turned off in the settings; the prices stay.
+
+### 14. Mail
+
+![Mail](docs/tour/14-mail.jpg)
 
 Sending cloth or ore to an alt means dragging stacks into the letter one by one, slot after slot. Two shortcuts on the Send Mail tab:
 
 - **Ctrl + left-click** an item in your bags: it goes straight into the first free slot of the letter. No dragging. If the Inbox tab is open, it switches to Send Mail.
 - **Max** (under the attachments, next to "Send Money"): put one stack in, press Max, and every other stack of the same item follows until the slots are full. Bound items are skipped.
 
-### 14. Settings
+### 15. Settings
 
-![Settings](docs/tour/14-settings.jpg)
+![Settings](docs/tour/15-settings.jpg)
 
 Esc → Options → AddOns → John Dezzer's Adventurer Assistant:
 
@@ -165,9 +173,10 @@ Esc → Options → AddOns → John Dezzer's Adventurer Assistant:
 - Questie and QuestieDB.
 - Addon errors are printed in chat, so nothing fails silently. Found a bug? [Open an issue](https://github.com/johndezzer/JohnDezzerAdventurerAssistant/issues).
 
-## Credits
+## Thanks
 
-- The [Questie](https://github.com/Questie/Questie) team: quest, mob and XP data come from Questie at run time.
+- The [Questie](https://github.com/Questie/Questie) team (Aero, Logon, Muehe, TheCrux (BreakBB), Drejjmit, Dyaxler, Cheeq, TechnoHunter, Yttrium and everyone else): quest, mob and XP data come from Questie at run time.
+- [QuestieDB](https://www.curseforge.com/wow/addons/questiedb), code by Logonz: the quest database for Forever.
 - Quest descriptions are Blizzard's own quest texts, collected with the help of the Spoken addon.
 
 ## License

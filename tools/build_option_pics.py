@@ -9,7 +9,8 @@ from PIL import Image, ImageDraw, ImageEnhance
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-TOUR = os.path.join(ROOT, "docs", "tour")
+# Full screenshots the card pictures are cut from (docs/tour holds cut ones).
+TOUR = os.path.join(ROOT, "docs", "options")
 SHOTS = os.path.normpath(os.path.join(ROOT, "..", "..", "..", "Screenshots"))
 OUT = os.path.join(ROOT, "Media", "Options")
 W, H = 512, 256

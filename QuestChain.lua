@@ -306,6 +306,7 @@ end
 
 -- ------------------------------------------------------------ the panel
 local PANEL_W, ROW_H, MAX_ROWS = 360, ns.ROW_H or 20, 30   -- rows as tall as the zone table's (user)
+local PANEL_W_MAX = 480 -- the widest it grows to its rows (PANEL_W: until filled)
 local HIDE_AFTER, SWITCH_AFTER = 0.4, 0.15
 local panel
 local logPanel   -- the same panel docked beside the quest log (user: see the chain from the log)
@@ -367,7 +368,7 @@ local function Row(i)
 	-- The zone table's lines and stripes (ZoneQuests.lua), as tall rows (user).
 	if ns.RowGrid then ns.RowGrid(r) end
 	r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-	r.step = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	r.step = r:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 	r.step:SetPoint("LEFT", 0, 0)
 	r.step:SetWidth(20)
 	r.step:SetJustifyH("RIGHT")
@@ -377,19 +378,19 @@ local function Row(i)
 	r.dungeon = r:CreateTexture(nil, "ARTWORK")
 	r.dungeon:SetSize(ROW_H, ROW_H)
 	r.dungeon:SetPoint("LEFT", 44, 0)
-	r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	r.text:SetPoint("LEFT", 66, 0)
-	r.text:SetPoint("RIGHT", -44, 0)
+	r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	r.text:SetPoint("LEFT", 66, 0) -- its right end: Fill, by the widest
 	-- In your log: the words, as in the zone's quest list (user: the yellow
 	-- "?" read as "ready to turn in", the tracker's meaning).
-	r.log = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.log = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	r.log:SetPoint("RIGHT", -4, 0)
 	r.log:SetTextColor(0.75, 0.75, 0.75)
 	r.text:SetJustifyH("LEFT")
 	r.text:SetWordWrap(false)
 	r:SetScript("OnClick", function(self)
 		local show = _G.QuestKillXP_ShowQuest
-		if self.quest and type(show) == "function" then show(self.quest) end
+		-- The details under this panel (the third level).
+		if self.quest and type(show) == "function" then show(self.quest, panel, "below") end
 	end)
 	panel.rows[i] = r
 	return r
@@ -440,30 +441,23 @@ local function MakePanel(name)
 	panel:SetClampedToScreen(true)
 	panel:SetWidth(PANEL_W)
 	panel:EnableMouse(true)
-	if panel.SetBackdrop then
-		panel:SetBackdrop({
-			bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-			tile = true, tileSize = 16, edgeSize = 12,
-			insets = { left = 3, right = 3, top = 3, bottom = 3 },
-		})
-		panel:SetBackdropColor(0, 0, 0, 0.92)
-		panel:SetBackdropBorderColor(0.4, 0.4, 0.4, 0.9)
-	end
+	-- The game's window frame and quest log background (Look.lua; user,
+	-- 2026-12-08, a try): the quest's name in its title bar.
+	ns.QuestLook(panel)
 	panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	panel.title:SetPoint("TOPLEFT", 10, -10)
+	panel.title:SetPoint("TOPLEFT", 14, -5)
 	panel.title:SetWidth(PANEL_W - 20)
 	panel.title:SetJustifyH("LEFT")
 	panel.title:SetWordWrap(false)
 	panel.infoMark = panel:CreateTexture(nil, "ARTWORK")
 	panel.infoMark:SetSize(13, 13)
-	panel.info = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	panel.info = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	panel.info:SetWidth(PANEL_W - 38)
 	panel.info:SetJustifyH("LEFT")
 	panel.info:SetTextColor(1, 0.55, 0.55)
-	panel.stepText = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	panel.stepText = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	panel.stepText:SetTextColor(0.5, 0.8, 1)
-	panel.hint = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	panel.hint = panel:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 	panel.hint:SetPoint("BOTTOMLEFT", 10, 8)
 	panel.hint:SetText("Click a quest: description, rewards")
 	local scroll = CreateFrame("ScrollFrame", name .. "Scroll", panel, "UIPanelScrollFrameTemplate")
@@ -549,13 +543,39 @@ local function Fill(q, inDungeonList, name)
 	-- Every quest of the chain; more than MAX_ROWS scroll (the hovered one in view).
 	local shown = math.min(n, MAX_ROWS)
 	local fits = n <= MAX_ROWS
+	-- As wide as its widest row (user, 2026-12-08: "widths by content"),
+	-- "in log" after it, and no narrower than its title, hint and note.
+	local TextW = ns.TextW or function(fs) return fs:GetStringWidth() or 0 end
+	local textW, logW = 0, 0
+	for i = 1, n do
+		-- Free of the last fill's right end while measured.
+		panel.rows[i].text:ClearAllPoints()
+		panel.rows[i].text:SetPoint("LEFT", 66, 0)
+		textW = math.max(textW, TextW(panel.rows[i].text))
+		logW = math.max(logW, TextW(panel.rows[i].log))
+	end
+	local reserve = logW > 0 and (logW + 12) or 6
+	local edge = fits and 16 or 36
+	local W = 66 + textW + reserve + edge
+	W = math.max(W, 14 + TextW(panel.title) + 10, TextW(panel.hint) + 20)
+	if panel.info:IsShown() then W = math.max(W, 26 + TextW(panel.info) + 12) end
+	W = math.min(math.ceil(W), PANEL_W_MAX)
+	for i = 1, n do
+		local t = panel.rows[i].text
+		t:ClearAllPoints()
+		t:SetPoint("LEFT", 66, 0)
+		t:SetPoint("RIGHT", -reserve, 0)
+	end
+	panel:SetWidth(W)
+	panel.title:SetWidth(W - 20)
+	panel.info:SetWidth(W - 38)
 	local bar = panel.scroll.ScrollBar or _G[panel:GetName() .. "ScrollScrollBar"]
 	if bar then bar:SetShown(not fits) end
 	panel.scroll:ClearAllPoints()
 	panel.scroll:SetPoint("TOPLEFT", 8, -(y + 2))
 	panel.scroll:SetPoint("TOPRIGHT", fits and -8 or -28, -(y + 2))
 	panel.scroll:SetHeight(math.max(1, shown) * ROW_H)
-	panel.content:SetSize(PANEL_W - (fits and 16 or 36), math.max(10, n * ROW_H))
+	panel.content:SetSize(W - edge, math.max(10, n * ROW_H))
 	local maxScroll = math.max(0, (n - MAX_ROWS) * ROW_H)
 	panel.scroll:SetVerticalScroll(fits and 0 or math.min(maxScroll, math.max(0, (cur - MAX_ROWS / 2) * ROW_H)))
 	panel:SetHeight(y + 2 + shown * ROW_H + 8 + 18)
@@ -566,7 +586,7 @@ local function Place(list)
 	panel:ClearAllPoints()
 	local right = list and list:GetRight()
 	local screen = UIParent:GetWidth() * UIParent:GetEffectiveScale() / panel:GetEffectiveScale()
-	if list and right and right + PANEL_W + 2 > screen then
+	if list and right and right + panel:GetWidth() + 2 > screen then
 		panel:SetPoint("TOPRIGHT", list, "TOPLEFT", -2, 0)
 	elseif list then
 		panel:SetPoint("TOPLEFT", list, "TOPRIGHT", 2, 0)
