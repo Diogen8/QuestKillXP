@@ -727,7 +727,7 @@ local function Start()
 	Show(1, 1)
 end
 
--- Photo mode (Shift-click "Show intro again"): the tour goes through every
+-- Photo mode ("Screenshot the intro", author only): the tour goes through every
 -- step by itself and takes a game screenshot of each (Screenshots folder),
 -- for showing the tour to others. Stops if the tour is closed or a fight starts.
 local function StartPhotos()

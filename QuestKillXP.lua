@@ -1918,60 +1918,186 @@ local function MakeOptions()
 	head:SetPoint("TOPLEFT", 16, -16)
 	head:SetText("John Dezzer's Adventurer Assistant")
 
-	-- An empty anchor under the heading; the checkboxes hang below it.
-	local cb = CreateFrame("Frame", nil, f)
-	cb:SetSize(1, 1)
-	cb:SetPoint("TOPLEFT", head, "BOTTOMLEFT", -2, -10)
-
-	local function Check(anchor, text, get, set)
-		local c = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-		c:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
-		local l = f:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-		l:SetPoint("LEFT", c, "RIGHT", 4, 0)
-		l:SetText(text)
-		c:SetScript("OnShow", function(self) self:SetChecked(get()) end)
-		c:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
-		c:SetChecked(get())
-		return c
+	-- Other authors' addons this one needs, right under the heading (user: in
+	-- plain sight, in words): each one's state and what it gives here.
+	-- Checked on each opening.
+	local needHead = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	needHead:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -12)
+	needHead:SetText("This addon needs these addons to work:")
+	local NEEDED = {
+		{ "Questie", "map icons, quest mobs and XP, Quests for you, /way" },
+		{ "QuestieDB", "Questie's quest data for this server" },
+	}
+	local needRows = {}
+	for i, n in ipairs(NEEDED) do
+		local y = -6 - (i - 1) * 18
+		local name = f:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+		name:SetPoint("TOPLEFT", needHead, "BOTTOMLEFT", 12, y)
+		name:SetWidth(90)
+		name:SetJustifyH("LEFT")
+		name:SetText(n[1])
+		local state = f:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+		state:SetPoint("LEFT", name, "RIGHT", 4, 0)
+		state:SetWidth(190)
+		state:SetJustifyH("LEFT")
+		local what = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+		what:SetPoint("LEFT", state, "RIGHT", 4, 0)
+		what:SetJustifyH("LEFT")
+		what:SetTextColor(0.65, 0.65, 0.65)
+		what:SetText(n[2])
+		needRows[i] = { addon = n[1], state = state }
 	end
-	-- The damage table (DB.personal.damage): on or off here too. Its fights are
-	-- still read while it is hidden, so it is up to date when shown again.
-	local dmgCb = Check(cb, "Damage table", function() return DB.personal and DB.personal.damage and true or false end,
+	local function AddonState(name)
+		local loaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+		if loaded and Try(loaded, name) then return "on" end
+		local info = (C_AddOns and C_AddOns.GetAddOnInfo) or GetAddOnInfo
+		local reason = info and select(5, Try(info, name))
+		if reason == "MISSING" then return "missing" end
+		return "off"
+	end
+	local function ShowNeeded()
+		for _, r in ipairs(needRows) do
+			local s = AddonState(r.addon)
+			if s == "on" then
+				r.state:SetText("installed and on")
+				r.state:SetTextColor(0.3, 1, 0.3)
+			elseif s == "missing" then
+				r.state:SetText("not installed")
+				r.state:SetTextColor(1, 0.3, 0.3)
+			else
+				r.state:SetText("installed, but turned off")
+				r.state:SetTextColor(1, 0.3, 0.3)
+			end
+		end
+	end
+
+	-- The cards scroll under the fixed heading and addons list.
+	local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", needHead, "BOTTOMLEFT", 0, -6 - #NEEDED * 18 - 12)
+	scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -30, 10)
+	local body = CreateFrame("Frame", nil, scroll)
+	scroll:SetScrollChild(body)
+
+	-- Cards, two in a row (user: bigger pictures): a picture from the game
+	-- (Media/Options, built by tools/build_option_pics.py), a checkbox and a
+	-- short name; the longer words in the tooltip. Off: the picture greys out.
+	-- Cards that need another one (the tracker's XP column) grey out while it is off.
+	local CW, GAP, COLS = 295, 10, 2
+	local PH = math.floor((CW - 8) / 2)
+	local CH = PH + 36
+	local MEDIA = "Interface\\AddOns\\JohnDezzerAdventurerAssistant\\Media\\Options\\"
+	local cards = {}
+	local function Refresh()
+		for _, c in ipairs(cards) do
+			local on = c.get() and true or false
+			local parentOn = not c.parent or (c.parent.get() and true or false)
+			c.check:SetChecked(on)
+			c.check:SetEnabled(parentOn)
+			c.pic:SetDesaturated(not (on and parentOn))
+			c.pic:SetAlpha((on and parentOn) and 1 or 0.35)
+			if parentOn then c.label:SetTextColor(1, 1, 1) else c.label:SetTextColor(0.5, 0.5, 0.5) end
+		end
+	end
+	local function Border(card, r, g, b, a)
+		if card.SetBackdropBorderColor then card:SetBackdropBorderColor(r, g, b, a) end
+	end
+	-- pic: a file in Media/Options, or { icon = path } while a card has no screenshot yet.
+	local function Card(pic, name, tip, get, set, parent)
+		local i = #cards
+		local card = CreateFrame("Frame", nil, body, BackdropTemplateMixin and "BackdropTemplate" or nil)
+		card:SetSize(CW, CH)
+		card:SetPoint("TOPLEFT", (i % COLS) * (CW + GAP), -math.floor(i / COLS) * (CH + GAP))
+		if card.SetBackdrop then
+			card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+				edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+			card:SetBackdropColor(0.05, 0.04, 0.03, 0.9)
+		end
+		Border(card, 0.6, 0.5, 0.3, 0.8)
+		local t = card:CreateTexture(nil, "ARTWORK")
+		if type(pic) == "table" then
+			t:SetPoint("CENTER", card, "TOP", 0, -4 - PH / 2)
+			t:SetSize(64, 64)
+			t:SetTexture(pic.icon)
+		else
+			t:SetPoint("TOPLEFT", 4, -4)
+			t:SetSize(CW - 8, PH)
+			t:SetTexture(MEDIA .. pic)
+		end
+		local c = CreateFrame("CheckButton", nil, card, "UICheckButtonTemplate")
+		c:SetSize(26, 26)
+		c:SetPoint("BOTTOMLEFT", 4, 3)
+		local l = card:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+		l:SetPoint("LEFT", c, "RIGHT", 2, 0)
+		l:SetPoint("RIGHT", card, "RIGHT", -6, 0)
+		l:SetJustifyH("LEFT")
+		l:SetText(name)
+		local entry = { get = get, check = c, pic = t, label = l, parent = parent, name = name }
+		c:SetScript("OnClick", function(self)
+			set(self:GetChecked() and true or false)
+			Refresh()
+		end)
+		-- The whole card is the switch, and tells what it does under the mouse.
+		card:EnableMouse(true)
+		card:SetScript("OnMouseUp", function() if c:IsEnabled() then c:Click() end end)
+		local function Tip()
+			Border(card, 1, 0.82, 0, 1)
+			GameTooltip:SetOwner(card, "ANCHOR_RIGHT")
+			GameTooltip:AddLine(name)
+			GameTooltip:AddLine(tip, 1, 1, 1, true)
+			if parent and not parent.get() then GameTooltip:AddLine("Turn on \"" .. parent.name .. "\" first.", 1, 0.4, 0.4, true) end
+			GameTooltip:Show()
+		end
+		local function Untip()
+			Border(card, 0.6, 0.5, 0.3, 0.8)
+			GameTooltip:Hide()
+		end
+		card:SetScript("OnEnter", Tip)
+		card:SetScript("OnLeave", Untip)
+		c:SetScript("OnEnter", Tip)
+		c:SetScript("OnLeave", Untip)
+		cards[#cards + 1] = entry
+		return entry
+	end
+
+	-- The damage table (DB.personal.damage): its fights are still read while
+	-- it is hidden, so it is up to date when shown again.
+	Card("damage", "Damage table", "Damage of your last fight and of all time, yours and your pet's, by spell.",
+		function() return DB.personal and DB.personal.damage end,
 		function(v)
 			if type(DB.personal) ~= "table" then DB.personal = {} end
 			DB.personal.damage = v
 			if ns.UpdateDamage then ns.UpdateDamage() end
 		end)
-	local barCb = Check(dmgCb, "Kill XP bar", function() return not DB.noBar end,
+	Card("killbar", "Kill XP bar", "XP bar with the part from kills, ready quests and quests in progress. Right-click it: the table.",
+		function() return not DB.noBar end,
 		function(v) DB.noBar = not v; PlaceKillBar(); UpdateKillBar() end)
-	local trackCb = Check(barCb, "XP of ready quests on the tracker", function() return not DB.noTrackerXP end,
-		function(v) DB.noTrackerXP = not v; UpdateTrackerXP() end)
-	local dropCb = Check(trackCb, "Kills and XP to finish in mob tooltips", function() return not DB.noDropForecast end,
+	Card("tooltip", "Mob tooltips", "Hover a mob your quest needs: kills so far and kills left, with their XP.",
+		function() return not DB.noDropForecast end,
 		function(v) DB.noDropForecast = not v end)
-	local sortCb = Check(dropCb, "Tracker: not done first, lowest level on top, ready dimmed", function() return not DB.noTrackerSort end,
+	Card("order", "Quest order", "Tracker: quests not done first, lowest level on top; ready to turn in below, dimmed.",
+		function() return not DB.noTrackerSort end,
 		function(v) DB.noTrackerSort = not v; if v then RefreshSoon() end; UpdateTrackerXP() end)
-	-- Moves the tracker's ready quests one row down (out of combat only), for
-	-- the "In progress" sum row. Off: they stay where the game puts them.
-	local shiftCb = Check(sortCb, "Tracker: room for the \"In progress\" row (moves ready quests down)",
-		function() return not DB.noReadyShift end,
-		function(v) DB.noReadyShift = not v; UpdateTrackerXP() end)
+	local xpCol = Card("xpcol", "XP on the tracker", "Tracker: the XP of every quest in a column, totals at the bottom.",
+		function() return not DB.noTrackerXP end,
+		function(v) DB.noTrackerXP = not v; UpdateTrackerXP() end)
 	-- The user's experiment: the game's own tracker, ours only under the mouse.
-	local hoverCb = Check(shiftCb, "Tracker: show XP column and totals only on mouse-over",
+	Card("hover", "Only under the mouse", "Tracker: the game's own until you point at it; then the XP column and totals.",
 		function() return not DB.trackerAlways end,
-		function(v) DB.trackerAlways = not v; UpdateTrackerXP() end)
+		function(v) DB.trackerAlways = not v; UpdateTrackerXP() end, xpCol)
 	-- The grip in the tracker's corner that sets its height (Tracker.lua).
-	local gripCb = Check(hoverCb, "Tracker: resize grip in the corner (drag: height, right-click: reset)",
+	Card("grip", "Resize grip", "Tracker: a grip in its corner. Drag: height. Right-click: back to normal.",
 		function() return not DB.noTrackerGrip end,
-		function(v) DB.noTrackerGrip = not v; UpdateTrackerXP() end)
-
+		function(v) DB.noTrackerGrip = not v; UpdateTrackerXP() end, xpCol)
 	-- The bags sorting themselves by price while closed (BagValue.lua).
-	local bagSortCb = Check(gripCb, "Bags: sort automatically by section and price",
+	Card("bags", "Bags by price",
+		"Vendor price on every slot; the bags sort themselves by section and price.",
 		function() return not DB.noBagSort end,
 		function(v) DB.noBagSort = not v end)
 
-	local reset = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+	local rows = math.ceil(#cards / COLS)
+	local reset = CreateFrame("Button", nil, body, "UIPanelButtonTemplate")
 	reset:SetSize(120, 22)
-	reset:SetPoint("TOPLEFT", bagSortCb, "BOTTOMLEFT", 2, -10)
+	reset:SetPoint("TOPLEFT", 0, -rows * (CH + GAP) - 4)
 	reset:SetText("Reset position")
 	reset:SetScript("OnClick", function()
 		DB.pos, DB.dmgPos = nil, nil
@@ -1979,18 +2105,18 @@ local function MakeOptions()
 	end)
 	-- The first-run tour again (Intro.lua); the Options window is closed first,
 	-- since the tour lights parts of the screen behind it.
-	local intro = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+	local intro = CreateFrame("Button", nil, body, "UIPanelButtonTemplate")
 	intro:SetSize(140, 22)
 	intro:SetPoint("LEFT", reset, "RIGHT", 8, 0)
 	intro:SetText("Show intro again")
 	intro:SetScript("OnClick", function()
 		if SettingsPanel and SettingsPanel:IsShown() then pcall(HideUIPanel, SettingsPanel) end
-		-- Shift-click: every step by itself, a screenshot of each (Intro.lua).
-		local start = IsShiftKeyDown() and ns.StartIntroPhotos or ns.StartIntro
-		if start then C_Timer.After(0.2, start) end
+		C_Timer.After(0.2, function() if ns.StartIntro then ns.StartIntro() end end)
 	end)
-	-- The same photo run as a button of its own (user: a button, not a key).
-	local photos = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+	-- The author's own button (user: not for other players): a screenshot of
+	-- every tour step, for docs/tour. Shown only with the author's helper
+	-- addon JohnDezzerDev, which is not in this addon's repository or release.
+	local photos = CreateFrame("Button", nil, body, "UIPanelButtonTemplate")
 	photos:SetSize(150, 22)
 	photos:SetPoint("LEFT", intro, "RIGHT", 8, 0)
 	photos:SetText("Screenshot the intro")
@@ -1998,50 +2124,16 @@ local function MakeOptions()
 		if SettingsPanel and SettingsPanel:IsShown() then pcall(HideUIPanel, SettingsPanel) end
 		if ns.StartIntroPhotos then C_Timer.After(0.2, ns.StartIntroPhotos) end
 	end)
-
-	-- Other authors' addons this one uses: on (green) or off / not installed
-	-- (red), with what each one gives here. Checked each time the page opens.
-	local needHead = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-	needHead:SetPoint("TOPLEFT", reset, "BOTTOMLEFT", -2, -22)
-	needHead:SetText("Needed addons")
-	local NEEDED = {
-		{ "Questie", "Questie", "map icons and clicks, quest mobs and XP, Quests for you, /way" },
-		{ "QuestieDB", "QuestieDB", "Questie's quest data for this server" },
-	}
-	local needRows = {}
-	for i, n in ipairs(NEEDED) do
-		local state = f:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-		-- Fixed row steps: an empty text has no height to stack on.
-		state:SetPoint("TOPLEFT", needHead, "BOTTOMLEFT", 0, -8 - (i - 1) * 20)
-		state:SetWidth(40)
-		state:SetJustifyH("LEFT")
-		local name = f:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-		name:SetPoint("LEFT", state, "RIGHT", 6, 0)
-		name:SetWidth(110)
-		name:SetJustifyH("LEFT")
-		name:SetText(n[2])
-		local what = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-		what:SetPoint("LEFT", name, "RIGHT", 6, 0)
-		what:SetJustifyH("LEFT")
-		what:SetTextColor(0.7, 0.7, 0.7)
-		what:SetText(n[3])
-		needRows[i] = { addon = n[1], state = state }
-	end
-	local function ShowNeeded()
+	local function ShowDev()
 		local loaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-		for _, r in ipairs(needRows) do
-			local on = loaded and Try(loaded, r.addon)
-			if on then
-				r.state:SetText("On")
-				r.state:SetTextColor(0.3, 1, 0.3)
-			else
-				r.state:SetText("Off")
-				r.state:SetTextColor(1, 0.3, 0.3)
-			end
-		end
+		photos:SetShown(_G.JohnDezzerDev or (loaded and Try(loaded, "JohnDezzerDev")) and true or false)
 	end
+	body:SetSize(COLS * CW + (COLS - 1) * GAP, rows * (CH + GAP) + 34)
+
 	ShowNeeded()
-	f:HookScript("OnShow", ShowNeeded)
+	Refresh()
+	ShowDev()
+	f:HookScript("OnShow", function() ShowNeeded(); Refresh(); ShowDev() end)
 	-- Hidden until the Options window shows it: then OnShow runs on every opening
 	-- (a frame made visible never got it, so checkboxes and On/Off stayed blank).
 	f:Hide()
