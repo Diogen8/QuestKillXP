@@ -16,6 +16,15 @@ local function NumSlots(bag)
 	return (Container.GetContainerNumSlots and Container.GetContainerNumSlots(bag)) or 0
 end
 
+local REAGENT_BAG = (Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5
+
+-- The reagent bag shown inside the Combined Backpack, its items in their
+-- sections, its empty slots in Crafting (user, 2026-12-07).
+local function Absorbed()
+	local cb = ContainerFrameCombinedBags
+	return (cb and cb:IsShown() and NumSlots(REAGENT_BAG) > 0) and true or false
+end
+
 -- Normal bags only: quivers, ammo pouches and soul bags take only their own items.
 local function PlainBag(bag)
 	if bag == 0 then return true end
@@ -58,12 +67,15 @@ local SILVER = "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:1:0|t"
 local COPPER = "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:1:0|t"
 -- Whole price, not rounded (user, 2026-12-06: "1 30" showed as "1"): every
 -- coin that is not zero.
-local function Short(c)
+-- drop: leave out the smallest coins (1: copper, 2: copper and silver) when
+-- a bigger one is there; only for a price too long for its cell (FitPrice).
+local function Short(c, drop)
+	drop = drop or 0
 	local g, s, k = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
 	local out = ""
 	if g > 0 then out = out .. g .. GOLD end
-	if s > 0 then out = out .. s .. SILVER end
-	if k > 0 or out == "" then out = out .. k .. COPPER end
+	if s > 0 and not (drop >= 2 and g > 0) then out = out .. s .. SILVER end
+	if (k > 0 and not (drop >= 1 and (g > 0 or s > 0))) or out == "" then out = out .. k .. COPPER end
 	return out
 end
 
@@ -92,6 +104,14 @@ local function BagFrames()
 		if f and f:IsShown() then list[#list + 1] = f end
 	end
 	return list
+end
+
+-- The reagent bag's own window, when open.
+local function ReagentFrame()
+	for i = 1, (NUM_CONTAINER_FRAMES or 13) do
+		local f = _G["ContainerFrame" .. i]
+		if f and f:IsShown() and f:GetID() == REAGENT_BAG then return f end
+	end
 end
 
 -- Every shown item button of the open bags, once each.
@@ -125,7 +145,12 @@ end
 -- Sections, in this order, each sorted by price (user, 2026-12-06): gear,
 -- consumables, crafting materials, everything else, quest items, and last
 -- what the Scrap addon will sell.
-local GROUP_GEAR, GROUP_USE, GROUP_CRAFT, GROUP_ITEM, GROUP_QUEST, GROUP_JUNK = 1, 2, 3, 4, 5, 6
+-- Recipes: a section of their own after crafting (user, 2026-12-07).
+local GROUP_GEAR, GROUP_USE, GROUP_CRAFT, GROUP_RECIPE, GROUP_ITEM, GROUP_QUEST, GROUP_JUNK = 1, 2, 3, 4, 5, 6, 7
+-- The hearthstone: a place of its own, not among the other items (user,
+-- 2026-12-07); sorted first, laid out apart (Places).
+local GROUP_HOME = 0
+local HEARTHSTONE = 6948
 
 local function IsJunk(t, bag, slot)
 	local S = _G.Scrap
@@ -163,22 +188,49 @@ local function IsCraftingReagent(id)
 	return ok and r == true
 end
 
+local hearthSpell
+local function IsHearthstone(id)
+	if id == HEARTHSTONE then return true end
+	-- Other items that cast the same spell (Forever's own hearthstones).
+	if not GetItemSpell then return false end
+	if not hearthSpell then
+		local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
+		local ok, name = pcall(get, 8690)
+		hearthSpell = ok and name or nil
+	end
+	if not hearthSpell then return false end
+	local ok, name = pcall(GetItemSpell, id)
+	return ok and name == hearthSpell
+end
+
+local function IsCrate(t)
+	local name = t.hyperlink and t.hyperlink:match("%[(.-)%]")
+	return (name and name:find("Waylaid Crate", 1, true) == 1) and true or false
+end
+
 local function Group(t, bag, slot)
+	if IsHearthstone(t.itemID) then return GROUP_HOME end
 	if IsJunk(t, bag, slot) then return GROUP_JUNK end
 	if IsQuest(t, bag, slot) then return GROUP_QUEST end
+	-- Waylaid Crates are filled with crafting goods: Crafting, not Use
+	-- (user, 2026-12-07).
+	if IsCrate(t) then return GROUP_CRAFT end
 	local class = ClassOf(t.itemID)
 	if class == 2 or class == 4 then return GROUP_GEAR end
 	if class == 0 then return GROUP_USE end
+	if class == 9 then return GROUP_RECIPE end
 	if class == 5 or class == 7 or IsCraftingReagent(t.itemID) then return GROUP_CRAFT end
 	return GROUP_ITEM
 end
 
--- Frame round the slot and a light tint of the same colour over the icon,
--- per section; Scrap's get a dark veil instead.
+-- Section colours: one frame and a light fill per section in the Combined
+-- Backpack (ShowLabels); in single bags a frame and tint per item. Scrap's
+-- items get a dark veil.
 local LOOK = {
 	[GROUP_GEAR] = { color = { 1, 0.55, 0.1 }, tint = 0.15 },
 	[GROUP_USE] = { color = { 0.2, 0.9, 0.85 }, tint = 0.15 },
 	[GROUP_CRAFT] = { color = { 0.35, 0.6, 1 }, tint = 0.18 },
+	[GROUP_RECIPE] = { color = { 0.85, 0.4, 1 }, tint = 0.15 },
 	[GROUP_QUEST] = { color = { 1, 0.82, 0 }, tint = 0.15 },
 	[GROUP_JUNK] = { color = { 0.75, 0.2, 0.2 }, veil = 0.45 },
 }
@@ -232,8 +284,21 @@ local function PriceLabel(btn)
 	return btn.jdPrice
 end
 
-local function Decorate(label, group, faint)
+-- boxed: the Combined Backpack in sections, each with one frame of its own
+-- (ShowLabels); its items then keep the game's quality border, no frame or
+-- tint of ours, only Scrap's veil (user, 2026-12-07).
+local function Decorate(label, group, faint, boxed)
 	local look = group and LOOK[group]
+	if boxed then
+		if look and look.veil and not faint then
+			label.dim:SetColorTexture(0, 0, 0, look.veil)
+			label.dim:Show()
+		else
+			label.dim:Hide()
+		end
+		for _, e in ipairs(label.edges) do e:Hide() end
+		return
+	end
 	if faint then
 		label.dim:Hide()
 	elseif look and look.veil then
@@ -367,60 +432,64 @@ end
 -- The whole price in the slot (user, 2026-12-06: "2 25" ran out of it), and
 -- one size for every slot (user: some prices were smaller than others): the
 -- biggest size at which the longest of them still fits.
-local function FitSize(btn, fs, text)
+-- The price at the font's full size, always the same size (user, 2026-12-07:
+-- shrinking every price to fit the longest made them all tiny). A price too
+-- long for its cell (gold items) leaves out copper, then silver; the item's
+-- tooltip has the exact price.
+local function FitPrice(btn, fs, value)
 	local font = fs:GetFont()
 	fs.baseSize = fs.baseSize or select(2, fs:GetFont()) or 10
-	local room = (btn:GetWidth() or 37) - 3
-	local size = math.floor(fs.baseSize + 0.5)
-	if not font then return size end
-	while size > 6 do
-		fs:SetFont(font, size, "OUTLINE")
-		fs:SetText(text)
-		if (fs:GetStringWidth() or 0) <= room then break end
-		size = size - 1
+	if font then fs:SetFont(font, math.floor(fs.baseSize + 0.5), "OUTLINE") end
+	local room = (btn:GetWidth() or 37) - 2
+	for drop = 0, 2 do
+		fs:SetText(Short(value, drop))
+		if (fs:GetStringWidth() or 0) <= room then return end
 	end
-	return size
 end
 
 local Plan -- below, with the sorting
+local VisualPlan -- below, before the layout
+local LABEL_H, ShowLabels -- below, with the layout
 
 local function ShowPrices()
 	local total, unknown = 0, false
 	local counted = {}
-	local shown, minSize = {}, math.huge
-	local _, _, blockOf = Plan(false)
+	local shown = {}
+	local _, blockOf = VisualPlan()
 	for _, btn in ipairs(Buttons()) do
 		local bag, slot = BagOf(btn), btn:GetID()
 		local t = bag and slot and Item(bag, slot)
 		local label = PriceLabel(btn)
 		local v = t and StackValue(t)
 		if t and not v then unknown = true end
+		local cb = ContainerFrameCombinedBags
+		local boxed = (cb and cb.jdBoxed and btn:GetParent() == cb)
+			or (btn.jdInBox and bag == ((Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5))
 		if t then
-			Decorate(label, Group(t, bag, slot))
+			Decorate(label, Group(t, bag, slot), nil, boxed)
 		else
 			-- An empty cell inside a section's columns: the section's frame, faint.
-			Decorate(label, blockOf and bag and blockOf[bag .. ":" .. slot], true)
+			Decorate(label, blockOf and bag and blockOf[bag .. ":" .. slot], true, boxed)
 		end
 		-- The strip under every item (the icon sits above it), the price on it
 		-- when it sells.
-		if t then label.bg:Show() else label.bg:Hide() end
+		if t and not btn.jdHalf then label.bg:Show() else label.bg:Hide() end
+		-- Dimmed by the bag search: no price on it (user, 2026-12-07); the
+		-- total still counts it.
+		local ov = btn.searchOverlay
+		local filtered = t and (t.isFiltered or (ov and ov.IsShown and ov:IsShown()))
 		if v and v > 0 then
-			minSize = math.min(minSize, FitSize(btn, label.fs, Short(v)))
-			shown[#shown + 1] = label.fs
-			label.fs:Show()
 			local key = bag .. ":" .. slot
 			if not counted[key] then counted[key] = true total = total + v end
+		end
+		if v and v > 0 and not filtered and not btn.jdHalf then
+			FitPrice(btn, label.fs, v)
+			shown[#shown + 1] = label.fs
+			label.fs:Show()
 		else
 			label.fs:Hide()
 		end
 	end
-	for _, fs in ipairs(shown) do
-		local font = fs:GetFont()
-		if font then fs:SetFont(font, minSize, "OUTLINE") end
-	end
-	-- Shrunk to fit: the bag grows by as much, so the text is full size on screen.
-	local base = shown[1] and shown[1].baseSize
-	if base and minSize ~= math.huge then WantScale(base, minSize) end
 	local tl = TotalLabel()
 	if tl then
 		local text = "Total: " .. Coins(total) .. (unknown and " |cff999999+?|r" or "")
@@ -442,66 +511,44 @@ local function RefreshPrices()
 end
 
 -- ------------------------------------------------------------ sort by price
--- The grid of the Combined Backpack as last seen open, kept for sorting while
--- the bags are closed (user, 2026-12-06: the sorting looked bad on screen).
--- Saved, so it works right after logging in too. Dropped when the bags change.
-local function CachedGrid()
-	local grid = type(QuestKillXPDB) == "table" and QuestKillXPDB.bagGrid
-	if type(grid) ~= "table" or #grid == 0 then return end
-	local total = 0
-	for bag = 0, LastBag() do
-		if PlainBag(bag) then total = total + NumSlots(bag) end
-	end
-	if total ~= #grid then return end
-	for _, s in ipairs(grid) do
-		if type(s) ~= "table" or not (s.bag and s.slot and s.top and s.left) or s.slot > NumSlots(s.bag) then return end
-	end
-	return grid
+-- The bag's layout is ours (LayoutCombined below draws it): the slots of the
+-- normal bags bag by bag, row after row in the Combined Backpack's number of
+-- columns, every row full from the top, the short one at the bottom (user,
+-- 2026-12-07). The hearthstone, if any, is the first slot, drawn as one cell
+-- outside, left of the grid. Worked out from the bags alone, so sorting works
+-- on any character right away, bags never opened (user: a new character
+-- was not sorted).
+local function Combined()
+	return not (GetCVarBool and GetCVarBool("combinedBags") == false)
 end
 
-local function SaveGrid(order)
-	if type(QuestKillXPDB) ~= "table" then return end
-	local grid = {}
-	for i, s in ipairs(order) do grid[i] = { bag = s.bag, slot = s.slot, top = s.top, left = s.left } end
-	QuestKillXPDB.bagGrid = grid
+local function Columns()
+	local n = type(QuestKillXPDB) == "table" and QuestKillXPDB.bagCols
+		or type(QuestKillXPGlobal) == "table" and QuestKillXPGlobal.bagCols
+	return (type(n) == "number" and n >= 4 and n <= 30) and n or 10
 end
 
--- The slots of the normal bags in the order you see them: in the Combined
--- Backpack read off the screen (top row first, left to right), or as last seen
--- when it is closed; else bag by bag.
 local function SlotOrder()
-	local order = {}
-	if not (ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown()) then
-		local grid = CachedGrid()
-		if grid then return grid end
-	end
-	if ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown() then
-		local list = {}
-		for _, btn in ipairs(Buttons()) do
-			local bag, slot = BagOf(btn), btn:GetID()
-			local top, left = btn:GetTop(), btn:GetLeft()
-			if bag and slot and slot > 0 and top and left and bag >= 0 and bag <= LastBag() and PlainBag(bag) then
-				list[#list + 1] = { bag = bag, slot = slot, top = top, left = left }
-			end
-		end
-		table.sort(list, function(a, b)
-			if math.abs(a.top - b.top) > 2 then return a.top > b.top end
-			return a.left < b.left
-		end)
-		local seen = {}
-		for _, s in ipairs(list) do
-			local k = s.bag .. ":" .. s.slot
-			if not seen[k] then seen[k] = true order[#order + 1] = s end
-		end
-		if #order > 0 then
-			SaveGrid(order)
-			return order
-		end
-	end
+	local list = {}
 	for bag = 0, LastBag() do
 		if PlainBag(bag) then
-			for slot = 1, NumSlots(bag) do order[#order + 1] = { bag = bag, slot = slot } end
+			for slot = 1, NumSlots(bag) do list[#list + 1] = { bag = bag, slot = slot } end
 		end
+	end
+	if not Combined() or #list == 0 then return list end
+	local hasHome = false
+	for _, s in ipairs(list) do
+		local t = Item(s.bag, s.slot)
+		if t and IsHearthstone(t.itemID) then hasHome = true break end
+	end
+	local C, order, start = Columns(), {}, 1
+	if hasHome and #list > 1 then
+		order[1] = { bag = list[1].bag, slot = list[1].slot, home = true }
+		start = 2
+	end
+	for i = start, #list do
+		local k = i - start
+		order[#order + 1] = { bag = list[i].bag, slot = list[i].slot, row = math.floor(k / C), col = k % C }
 	end
 	return order
 end
@@ -518,35 +565,10 @@ local function ItemOrder(a, b)
 	return a.key < b.key
 end
 
--- Where the sorted items go. In the Combined Backpack each section gets whole
--- columns of its own, as many as it needs, filled top to bottom (user,
--- 2026-12-06); blockOf names the section of every cell of its columns. When
--- the sections don't fit in the columns, or bags are open one by one: row by
--- row, as before.
-local function Places(order, items)
-	if not (order[1] and order[1].left) then return order end
-	local cols = {}
-	for _, s in ipairs(order) do
-		local col
-		for _, c in ipairs(cols) do
-			if math.abs(c.left - s.left) <= 2 then col = c break end
-		end
-		if not col then col = { left = s.left } cols[#cols + 1] = col end
-		col[#col + 1] = s
-	end
-	table.sort(cols, function(a, b) return a.left < b.left end)
-	for _, c in ipairs(cols) do
-		table.sort(c, function(a, b) return a.top > b.top end)
-	end
-	-- The sections and their sizes, in order.
-	local groups, i = {}, 1
-	while i <= #items do
-		local g, n = items[i].g, 0
-		while items[i + n] and items[i + n].g == g do n = n + 1 end
-		groups[#groups + 1] = { g = g, n = n }
-		i = i + n
-	end
-	-- Fewest columns for each, side by side.
+-- Sections side by side over the given columns, each with as many columns
+-- as it needs plus a share of the spare ones by its size (user, 2026-12-06).
+-- Adds to places/used/blockOf; false when they don't fit.
+local function LayOut(cols, groups, total, places, used, blockOf)
 	local col = 1
 	for _, gr in ipairs(groups) do
 		local room, c = 0, 0
@@ -554,12 +576,11 @@ local function Places(order, items)
 			room = room + #cols[col]
 			col, c = col + 1, c + 1
 		end
-		if room < gr.n then return order end
-		gr.cols = c
+		if room < gr.n then return false end
+		gr.cols, gr.extra = c, 0
 	end
-	-- The columns left over shared out by section size (user, 2026-12-06):
-	-- whole parts first, then the biggest remainders.
-	local spare, total = #cols - (col - 1), #items
+	-- The spare columns: whole parts first, then the biggest remainders.
+	local spare = #cols - (col - 1)
 	if spare > 0 and total > 0 then
 		local given = 0
 		for _, gr in ipairs(groups) do
@@ -576,21 +597,85 @@ local function Places(order, items)
 		end)
 		for k = 1, spare - given do byRest[k].extra = byRest[k].extra + 1 end
 	end
-	local places, used, blockOf = {}, {}, {}
-	col, i = 1, 1
+	col = 1
 	for _, gr in ipairs(groups) do
 		local block = {}
-		for _ = 1, gr.cols + (gr.extra or 0) do
+		for _ = 1, gr.cols + gr.extra do
 			if cols[col] then
 				for _, s in ipairs(cols[col]) do block[#block + 1] = s end
 			end
 			col = col + 1
 		end
-		if #block < gr.n then return order end
+		if #block < gr.n then return false end
 		for k, s in ipairs(block) do
 			local key = s.bag .. ":" .. s.slot
 			blockOf[key] = gr.g
 			if k <= gr.n then places[#places + 1] = s used[key] = true end
+		end
+	end
+	return true
+end
+
+-- Where the sorted items go: the hearthstone into its own cell; each section
+-- whole columns of its own, filled top to bottom (user, 2026-12-06). blockOf
+-- names the section of every cell. When they don't fit, or the bags are not
+-- combined: one after another, as before.
+local function Places(order, items)
+	local home, byCol = nil, {}
+	for _, s in ipairs(order) do
+		if s.home then
+			home = s
+		elseif s.col then
+			byCol[s.col + 1] = byCol[s.col + 1] or {}
+			table.insert(byCol[s.col + 1], s)
+		end
+	end
+	local cols = {}
+	for c = 1, #byCol do
+		if byCol[c] then
+			table.sort(byCol[c], function(a, b) return a.row < b.row end)
+			cols[#cols + 1] = byCol[c]
+		end
+	end
+	if #cols == 0 then return order end
+	local groups, i = {}, 1
+	while i <= #items do
+		local g, n = items[i].g, 0
+		while items[i + n] and items[i + n].g == g do n = n + 1 end
+		groups[#groups + 1] = { g = g, n = n }
+		i = i + n
+	end
+	local places, used, blockOf = {}, {}, {}
+	local first, total = 1, #items
+	if home and groups[1] and groups[1].g == GROUP_HOME then
+		places[1] = home
+		used[home.bag .. ":" .. home.slot] = true
+		first, total = 2, total - groups[1].n
+	end
+	local rest = {}
+	for k = first, #groups do rest[#rest + 1] = groups[k] end
+	if not LayOut(cols, rest, total, places, used, blockOf) then
+		-- Too many sections for whole columns each (user, 2026-12-07: then it
+		-- went row by row, all mixed): down each column in turn, one section
+		-- right after the other, so they still read as vertical bands.
+		for key in pairs(blockOf) do blockOf[key] = nil end
+		for key in pairs(used) do used[key] = nil end
+		for k = #places, first, -1 do places[k] = nil end
+		local cells = {}
+		for _, c in ipairs(cols) do
+			for _, cell in ipairs(c) do cells[#cells + 1] = cell end
+		end
+		local n = 0
+		for _, gr in ipairs(rest) do
+			for _ = 1, gr.n do
+				n = n + 1
+				local cell = cells[n]
+				if not cell then return order end
+				local key = cell.bag .. ":" .. cell.slot
+				places[#places + 1] = cell
+				used[key] = true
+				blockOf[key] = gr.g
+			end
 		end
 	end
 	for _, s in ipairs(order) do
@@ -605,11 +690,18 @@ end
 function Plan(stopOnLock)
 	local order = SlotOrder()
 	local items = {}
+	local homeCell = order[1] and order[1].home
+	local homeTaken = false
 	for _, s in ipairs(order) do
 		local t = Item(s.bag, s.slot)
 		if t then
 			if t.isLocked and stopOnLock then return nil end
-			items[#items + 1] = { t = t, v = StackValue(t) or -1, key = Key(t), g = Group(t, s.bag, s.slot) }
+			local g = Group(t, s.bag, s.slot)
+			-- One hearthstone in its own cell; any other is an ordinary item.
+			if g == GROUP_HOME then
+				if homeCell and not homeTaken then homeTaken = true else g = GROUP_ITEM end
+			end
+			items[#items + 1] = { t = t, v = StackValue(t) or -1, key = Key(t), g = g }
 		end
 	end
 	table.sort(items, ItemOrder)
@@ -621,7 +713,19 @@ local sorting, sortTicker, sortSteps, sortQuiet
 local autoBroken -- a run hit MAX_STEPS: no more automatic runs this session
 local MAX_STEPS = 400
 
+-- Every sort run and why it ended, for the debug dump (user, 2026-12-07:
+-- "stop guessing"). The last 30 lines.
+local sortLog, stepWhy = {}, nil
+local function LogSort(text)
+	sortLog[#sortLog + 1] = date("%H:%M:%S") .. " " .. text
+	while #sortLog > 30 do table.remove(sortLog, 1) end
+end
+
 local function StopSort(msg)
+	if sorting then
+		LogSort("stop: " .. (msg or stepWhy or "done") .. ", moves " .. tostring(sortSteps)
+			.. (sortQuiet and " (auto)" or ""))
+	end
 	sorting = false
 	if sortTicker then sortTicker:Cancel() sortTicker = nil end
 	if msg and not sortQuiet and DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffffd200Bags:|r " .. msg) end
@@ -643,7 +747,10 @@ local function SortStep()
 			for k = i + 1, #order do
 				if cur[k] and Key(cur[k]) == want.key then j = k break end
 			end
-			if not j then return false end
+			if not j then
+				stepWhy = "item " .. i .. " (" .. tostring(want.t.itemID) .. ") not found further on"
+				return false
+			end
 			local a, b = order[i], order[j]
 			local here = cur[i]
 			if here and here.itemID == want.t.itemID then
@@ -653,7 +760,10 @@ local function SortStep()
 				for k = #order, i + 1, -1 do
 					if not cur[k] then e = k break end
 				end
-				if not e then return false end
+				if not e then
+					stepWhy = "no empty slot to unmerge item " .. i
+					return false
+				end
 				Pickup(a.bag, a.slot)
 				Pickup(order[e].bag, order[e].slot)
 			else
@@ -679,7 +789,8 @@ local function StartSort(quiet)
 		if quiet then return end
 		ClearCursor()
 	end
-	sorting, sortSteps = true, 0
+	sorting, sortSteps, stepWhy = true, 0, nil
+	LogSort("start" .. (quiet and " (auto)" or ""))
 	sortTicker = C_Timer.NewTicker(0.12, function()
 		local ok, err = pcall(function()
 			if InCombatLockdown() then StopSort("stopped: combat.") return end
@@ -723,12 +834,10 @@ local function AutoSortOff()
 	return type(QuestKillXPDB) == "table" and QuestKillXPDB.noBagSort and true or false
 end
 
+-- Items are no longer moved (user, 2026-12-07: moving them only while the
+-- bags were closed left them mixed every time the layout changed): the
+-- Combined Backpack shows every cell where its item belongs (VisualPlan).
 local function AutoSort()
-	if AutoSortOff() then return end
-	if autoBroken or sorting or #BagFrames() > 0 or Busy() then return end
-	-- The Combined Backpack seen once at least, so the layout is known.
-	if CachedGrid() == nil and (not GetCVarBool or GetCVarBool("combinedBags") ~= false) then return end
-	StartSort(true)
 end
 
 local autoPending
@@ -740,6 +849,269 @@ local function SoonAutoSort(delay)
 		local ok, err = pcall(AutoSort)
 		if not ok and QuestKillXP_ReportError then QuestKillXP_ReportError("BagValue auto", err) end
 	end)
+end
+
+-- ------------------------------------------------------------ the bag's plan
+-- Where each slot of the normal bags is drawn, by what is in it (user,
+-- 2026-12-07): the hearthstone alone in the corner; each section in whole
+-- columns of its own, filled top to bottom, most valuable first, never
+-- sharing a column; as few rows as that needs (the bag grows a row rather
+-- than mix sections); the spare columns shared out by section size; the
+-- empty slots spread over the sections' free cells by their size. Returns
+-- pos (slot -> {row, col} or {home}), blockOf (slot -> section, for the
+-- faint frames), rows.
+VisualPlan = function()
+	local C = Columns()
+	local items, empties, home = {}, {}, nil
+	for bag = 0, LastBag() do
+		if PlainBag(bag) then
+			for slot = 1, NumSlots(bag) do
+				local cell = { bag = bag, slot = slot, key = bag .. ":" .. slot }
+				local t = Item(bag, slot)
+				if t then
+					local g = Group(t, bag, slot)
+					if g == GROUP_HOME and not home and not AutoSortOff() then
+						home = cell
+					else
+						if g == GROUP_HOME then g = GROUP_ITEM end
+						items[#items + 1] = { cell = cell, t = t, v = StackValue(t) or -1, key = Key(t), g = g }
+					end
+				else
+					empties[#empties + 1] = cell
+				end
+			end
+		end
+	end
+	-- The reagent bag: its items like any other, its empty slots only in
+	-- Crafting (nothing else fits in them).
+	local reagentEmpty = {}
+	local absorbed = Absorbed()
+	if absorbed then
+		for slot = 1, NumSlots(REAGENT_BAG) do
+			local cell = { bag = REAGENT_BAG, slot = slot, key = REAGENT_BAG .. ":" .. slot }
+			local t = Item(REAGENT_BAG, slot)
+			if t then
+				local g = Group(t, REAGENT_BAG, slot)
+				if g == GROUP_HOME then g = GROUP_ITEM end
+				items[#items + 1] = { cell = cell, t = t, v = StackValue(t) or -1, key = Key(t), g = g }
+			else
+				reagentEmpty[#reagentEmpty + 1] = cell
+			end
+		end
+	end
+	local pos, blockOf = {}, {}
+	if home then pos[home.key] = { home = true } end
+	local N = #items + #empties + #reagentEmpty
+	if N == 0 then return pos, blockOf, 0 end
+	-- Sorting off: the game's order, row after row.
+	if AutoSortOff() then
+		local k = 0
+		for bag = 0, LastBag() do
+			if PlainBag(bag) then
+				for slot = 1, NumSlots(bag) do
+					pos[bag .. ":" .. slot] = { row = math.floor(k / C), col = k % C }
+					k = k + 1
+				end
+			end
+		end
+		if absorbed then
+			for slot = 1, NumSlots(REAGENT_BAG) do
+				pos[REAGENT_BAG .. ":" .. slot] = { row = math.floor(k / C), col = k % C }
+				k = k + 1
+			end
+		end
+		return pos, blockOf, math.ceil(k / C)
+	end
+	table.sort(items, ItemOrder)
+	local groups = {}
+	for _, it in ipairs(items) do
+		local last = groups[#groups]
+		if not last or last.g ~= it.g then
+			last = { g = it.g, list = {} }
+			groups[#groups + 1] = last
+		end
+		last.list[#last.list + 1] = it
+	end
+	if #reagentEmpty > 0 then
+		local craft
+		for _, gr in ipairs(groups) do
+			if gr.g == GROUP_CRAFT then craft = gr end
+		end
+		if not craft then
+			craft = { g = GROUP_CRAFT, list = {} }
+			local at = #groups + 1
+			for i, gr in ipairs(groups) do
+				if gr.g > GROUP_CRAFT then at = i break end
+			end
+			table.insert(groups, at, craft)
+		end
+		for _, cell in ipairs(reagentEmpty) do craft.list[#craft.list + 1] = { cell = cell, blank = true } end
+	end
+	-- Waylaid Crates in Crafting: columns of their own after the other
+	-- crafting goods (user, 2026-12-07). The list: goods, crates, then the
+	-- reagent bag's empty slots.
+	for _, gr in ipairs(groups) do
+		local reg, cr, bl = {}, {}, {}
+		for _, it in ipairs(gr.list) do
+			if it.blank then
+				bl[#bl + 1] = it
+			elseif IsCrate(it.t) then
+				cr[#cr + 1] = it
+			else
+				reg[#reg + 1] = it
+			end
+		end
+		if #reg > 0 and #cr > 0 then
+			gr.reg, gr.cr = #reg, #cr
+			local list = {}
+			for _, part in ipairs({ reg, cr, bl }) do
+				for _, it in ipairs(part) do list[#list + 1] = it end
+			end
+			gr.list = list
+		end
+	end
+	-- Columns a section needs at R rows; with crates, the goods' last column
+	-- is padded (empty slots may fill it) and the crates start a new one.
+	local function ColsFor(gr, R)
+		if not gr.reg then return math.ceil(#gr.list / R) end
+		local padTo = math.ceil(gr.reg / R) * R
+		local blanks = #gr.list - gr.reg - gr.cr
+		return math.ceil((padTo + gr.cr + math.max(0, blanks - (padTo - gr.reg))) / R)
+	end
+	local listed = 0
+	for _, gr in ipairs(groups) do listed = listed + #gr.list end
+	-- Fewest rows with whole columns for every section.
+	local R = math.max(1, math.ceil(N / C))
+	local need
+	while true do
+		need = 0
+		for _, gr in ipairs(groups) do need = need + ColsFor(gr, R) end
+		if need <= C or R >= N then break end
+		R = R + 1
+	end
+	if need > C or #groups == 0 then
+		-- More sections than columns: one after another, row after row.
+		local k = 0
+		for _, it in ipairs(items) do
+			pos[it.cell.key] = { row = math.floor(k / C), col = k % C }
+			k = k + 1
+		end
+		for _, list in ipairs({ empties, reagentEmpty }) do
+			for _, e in ipairs(list) do
+				pos[e.key] = { row = math.floor(k / C), col = k % C }
+				k = k + 1
+			end
+		end
+		return pos, blockOf, math.ceil(k / C)
+	end
+	-- Spare columns by section size: whole parts, then the biggest remainders.
+	local spare = C - need
+	local given = 0
+	for _, gr in ipairs(groups) do
+		gr.cols = ColsFor(gr, R)
+		local share = spare * #gr.list / listed
+		gr.extra = math.floor(share)
+		gr.rest = share - gr.extra
+		given = given + gr.extra
+	end
+	local byRest = {}
+	for k, gr in ipairs(groups) do byRest[k] = gr end
+	table.sort(byRest, function(a, b)
+		if a.rest ~= b.rest then return a.rest > b.rest end
+		return #a.list > #b.list
+	end)
+	for k = 1, spare - given do byRest[k].extra = byRest[k].extra + 1 end
+	-- The items, column after column.
+	local col, free = 0, 0
+	for _, gr in ipairs(groups) do
+		gr.col0 = col
+		col = col + gr.cols + gr.extra
+		-- Items at their cells; the rest of the section's cells, in order, are
+		-- open: the reagent bag's empty slots first, then other empty slots.
+		local used, blanks = {}, {}
+		for i, it in ipairs(gr.list) do
+			if it.blank then
+				blanks[#blanks + 1] = it
+			else
+				local k = i - 1
+				if gr.reg and i > gr.reg then k = math.ceil(gr.reg / R) * R + (i - 1 - gr.reg) end
+				used[k] = true
+				pos[it.cell.key] = { row = k % R, col = gr.col0 + math.floor(k / R) }
+			end
+		end
+		gr.open = {}
+		for k = 0, (gr.cols + gr.extra) * R - 1 do
+			if not used[k] then gr.open[#gr.open + 1] = k end
+		end
+		for b, it in ipairs(blanks) do
+			local k = gr.open[b]
+			if k then
+				pos[it.cell.key] = { row = k % R, col = gr.col0 + math.floor(k / R) }
+				blockOf[it.cell.key] = gr.g
+			end
+		end
+		gr.nblank = #blanks
+		gr.free = (gr.cols + gr.extra) * R - #gr.list
+		free = free + gr.free
+	end
+	local regions = {}
+	for _, gr in ipairs(groups) do
+		regions[#regions + 1] = { g = gr.g, col0 = gr.col0, cols = gr.cols + gr.extra }
+	end
+	-- The empty slots shared by section size, how many items each has (user,
+	-- 2026-12-07), no more than its free cells: a section whose share fills
+	-- its free cells takes them all, the rest is shared again by size.
+	local left, open = #empties, {}
+	for _, gr in ipairs(groups) do
+		gr.empty = 0
+		if gr.free > 0 then open[#open + 1] = gr end
+	end
+	while left > 0 and #open > 0 do
+		local size = 0
+		for _, gr in ipairs(open) do size = size + #gr.list end
+		local rest, filled = {}, 0
+		for _, gr in ipairs(open) do
+			if left * #gr.list / size >= gr.free then
+				gr.empty = gr.free
+				filled = filled + gr.free
+			else
+				rest[#rest + 1] = gr
+			end
+		end
+		if filled == 0 then
+			-- Whole parts, then the biggest remainders.
+			local given = 0
+			for _, gr in ipairs(open) do
+				local share = left * #gr.list / size
+				gr.empty = math.floor(share)
+				gr.rest = share - gr.empty
+				given = given + gr.empty
+			end
+			table.sort(rest, function(x, y)
+				if x.rest ~= y.rest then return x.rest > y.rest end
+				return #x.list > #y.list
+			end)
+			for k = 1, left - given do rest[k].empty = rest[k].empty + 1 end
+			left = 0
+		else
+			left = left - filled
+		end
+		open = rest
+	end
+	local e = 0
+	for _, gr in ipairs(groups) do
+		for j = 1, gr.empty do
+			e = e + 1
+			local cell = empties[e]
+			if not cell then break end
+			local k = gr.open[gr.nblank + j]
+			if k then
+				pos[cell.key] = { row = k % R, col = gr.col0 + math.floor(k / R) }
+				blockOf[cell.key] = gr.g
+			end
+		end
+	end
+	return pos, blockOf, R, regions
 end
 
 -- ------------------------------------------------------------ rows apart
@@ -834,10 +1206,368 @@ local function SpreadFrame(frame)
 	frame:SetHeight(frame.jdH)
 end
 
+local lastLayout
+
+-- Small labels over each section's columns, on a strip of the section's
+-- colour (user, 2026-12-07).
+LABEL_H = 12
+local LABEL_TEXT = {
+	[GROUP_GEAR] = "Gear", [GROUP_USE] = "Use", [GROUP_CRAFT] = "Crafting", [GROUP_RECIPE] = "Recipes",
+	[GROUP_ITEM] = "Other", [GROUP_QUEST] = "Quest", [GROUP_JUNK] = "Scrap",
+}
+
+-- With them, one frame round each section's columns and a light fill of its
+-- colour behind them, instead of a frame per item (user, 2026-12-07).
+function ShowLabels(frame, regions, x0, gy, dx, gap, step, cellH, btnLevel)
+	frame.jdLabels = frame.jdLabels or {}
+	local pool = frame.jdLabels
+	local n = 0
+	for _, r in ipairs(regions or {}) do
+		local look, text = LOOK[r.g], LABEL_TEXT[r.g]
+		if look and text then
+			n = n + 1
+			local l = pool[n]
+			if not l then
+				l = CreateFrame("Frame", nil, frame)
+				l.bg = l:CreateTexture(nil, "BACKGROUND")
+				l.bg:SetAllPoints()
+				l.line = l:CreateTexture(nil, "BORDER")
+				l.line:SetPoint("BOTTOMLEFT")
+				l.line:SetPoint("BOTTOMRIGHT")
+				l.line:SetHeight(1)
+				l.fs = l:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+				l.fs:SetPoint("CENTER", 0, 0)
+				pool[n] = l
+			end
+			local c = look.color
+			l:SetFrameLevel(frame:GetFrameLevel() + 5)
+			l:ClearAllPoints()
+			l:SetPoint("TOPLEFT", frame, "TOPLEFT", x0 + r.col0 * dx, gy + LABEL_H + 3)
+			l:SetSize(r.cols * dx - gap, LABEL_H)
+			l.bg:SetColorTexture(c[1] * 0.45, c[2] * 0.45, c[3] * 0.45, 0.9)
+			l.line:SetColorTexture(c[1], c[2], c[3], 1)
+			l.fs:SetTextColor(math.min(1, c[1] * 0.5 + 0.6), math.min(1, c[2] * 0.5 + 0.6), math.min(1, c[3] * 0.5 + 0.6))
+			-- The biggest size at which this word fits; all labels then take
+			-- the smallest of those, one size for all (user, 2026-12-07).
+			local font, size = l.fs:GetFont()
+			l.baseSize = l.baseSize or size or 10
+			l.fit = 7
+			for sz = math.floor(l.baseSize + 0.5), 7, -1 do
+				if font then l.fs:SetFont(font, sz, "") end
+				l.fs:SetText(text)
+				if (l.fs:GetStringWidth() or 0) <= r.cols * dx - gap - 2 then l.fit = sz break end
+			end
+			l:Show()
+			if not l.box then
+				local b = CreateFrame("Frame", nil, frame)
+				b.bg = b:CreateTexture(nil, "BACKGROUND")
+				b.bg:SetAllPoints()
+				b.edges = {}
+				for i, pts in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+					{ "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+					local e = b:CreateTexture(nil, "BORDER")
+					e:SetPoint(pts[1])
+					e:SetPoint(pts[2])
+					if pts[3] then e:SetHeight(1) else e:SetWidth(1) end
+					b.edges[i] = e
+				end
+				l.box = b
+			end
+			-- Round the label and every row the section uses, price strips
+			-- included; a little out into the gap between columns.
+			local b, pad = l.box, math.max(0, math.min(2, math.floor((gap - 1) / 2)))
+			local top = gy + LABEL_H + 3 + 1
+			local bottom = gy - math.max(0, (r.rows or 1) - 1) * step - cellH - (STRIP - 1) - pad
+			b:SetFrameLevel(math.max(frame:GetFrameLevel() + 1, btnLevel or 0))
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", frame, "TOPLEFT", x0 + r.col0 * dx - pad, top)
+			b:SetSize(r.cols * dx - gap + 2 * pad, top - bottom)
+			b.bg:SetColorTexture(c[1], c[2], c[3], 0.12)
+			for _, e in ipairs(b.edges) do e:SetColorTexture(c[1], c[2], c[3], 0.9) end
+			b:Show()
+		end
+	end
+	frame.jdBoxed = n > 0
+	local size = math.huge
+	for i = 1, n do size = math.min(size, pool[i].fit) end
+	for i = 1, n do
+		local font = pool[i].fs:GetFont()
+		if font then pool[i].fs:SetFont(font, size, "") end
+	end
+	for i = n + 1, #pool do
+		pool[i]:Hide()
+		if pool[i].box then pool[i].box:Hide() end
+	end
+end
+
+-- The Combined Backpack drawn our way (SlotOrder): cells at the game's own
+-- spacing, rows apart by STRIP for the prices, every row full from the top;
+-- the hearthstone one cell left of the grid, outside it; quiver and ammo
+-- pouch slots in rows of their own under the grid.
+local function LayoutCombined(frame)
+	if not (frame and frame:IsShown()) or InCombatLockdown() then return end
+	local btns = FrameButtons(frame)
+	if #btns == 0 then return end
+	local reset = false
+	for _, b in ipairs(btns) do
+		if not Ours(b, frame) then reset = true break end
+	end
+	if reset then
+		-- The hearthstone's half size off first: places are read at full size.
+		for _, b in ipairs(btns) do
+			if b.jdHalf then b:SetScale(1) b.jdHalf = nil end
+		end
+		for _, b in ipairs(btns) do
+			if Ours(b, frame) then
+				b:ClearAllPoints()
+				b:SetPoint("TOPLEFT", frame, "TOPLEFT", b.jdBase.x, b.jdBase.y)
+			end
+		end
+		local fl, ft = frame:GetLeft(), frame:GetTop()
+		if not (fl and ft) then return end
+		for _, b in ipairs(btns) do
+			local l, t = b:GetLeft(), b:GetTop()
+			if not (l and t) then return end
+			b.jdBase = { x = l - fl, y = t - ft }
+		end
+	end
+	-- The game's grid: columns, rows, spacing, top-left cell.
+	local xs, ys = {}, {}
+	local function AddTo(list, v)
+		for _, u in ipairs(list) do
+			if math.abs(u - v) <= 2 then return end
+		end
+		list[#list + 1] = v
+	end
+	for _, b in ipairs(btns) do
+		AddTo(xs, b.jdBase.x)
+		AddTo(ys, b.jdBase.y)
+	end
+	table.sort(xs)
+	table.sort(ys, function(a, b) return a > b end)
+	local C = #xs
+	local dx = C > 1 and (xs[2] - xs[1]) or ((btns[1]:GetWidth() or 37) + 5)
+	local pitch = #ys > 1 and (ys[1] - ys[2]) or ((btns[1]:GetHeight() or 37) + 5)
+	local x0, y0 = xs[1], ys[1]
+	-- Our columns follow the game's count (kept, for sorting while closed).
+	if C >= 4 and C ~= Columns() then
+		if type(QuestKillXPDB) == "table" then QuestKillXPDB.bagCols = C end
+		if type(QuestKillXPGlobal) == "table" then QuestKillXPGlobal.bagCols = C end
+	end
+	local pos, _, _, regions = VisualPlan()
+	local labelRoom = (regions and #regions > 0) and (LABEL_H + 3) or 0
+	local rows, extra = 0, {}
+	local function Put(b, x, y)
+		if b.jdHalf then b:SetScale(1) b.jdHalf = nil end
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", frame, "TOPLEFT", x, y)
+		b.jdMine = { x = x, y = y }
+	end
+	-- The search row (user, 2026-12-07): the search box half as tall again,
+	-- the hearthstone as tall as it and level with it, left of it; above and
+	-- below the row a margin of half its height, the grid right under that.
+	local cellH = btns[1]:GetHeight() or 37
+	local sb = BagItemSearchBox
+	local fl, ft = frame:GetLeft(), frame:GetTop()
+	local rowTop, rowH, homeL, homeR
+	if sb and sb:IsVisible() and fl and ft and sb:GetLeft() and sb:GetRight() and sb:GetTop() then
+		local k = (sb:GetEffectiveScale() or 1) / (frame:GetEffectiveScale() or 1)
+		sb.jdOrigH = sb.jdOrigH or sb:GetHeight()
+		-- Where the game put it, unless the place is our own.
+		local p, rel, rp, px, py = sb:GetPoint(1)
+		local mine = sb.jdMine and sb:GetNumPoints() == 1 and p == "TOPLEFT" and rel == frame and rp == "TOPLEFT"
+			and math.abs((px or 0) - sb.jdMine.x) < 0.01 and math.abs((py or 0) - sb.jdMine.y) < 0.01
+		if not mine or not sb.jdGame then
+			sb.jdGame = { l = sb:GetLeft() * k - fl, r = sb:GetRight() * k - fl, t = sb:GetTop() * k - ft }
+		end
+		local g = sb.jdGame
+		rowH = sb.jdOrigH * 1.5 * k
+		local margin = rowH / 2
+		-- The margin above from the title bar's bottom; no title bar: the
+		-- box's top stays where the game had it.
+		local tc = frame.TitleContainer
+		local tb = tc and tc:IsShown() and tc:GetBottom()
+		local top = tb and (tb * (tc:GetEffectiveScale() or 1) / (frame:GetEffectiveScale() or 1) - ft) or (g.t + margin)
+		rowTop = top - margin
+		local x, y = g.l / k, rowTop / k
+		sb:ClearAllPoints()
+		sb:SetPoint("TOPLEFT", frame, "TOPLEFT", x, y)
+		sb:SetWidth((g.r - g.l) / k)
+		sb:SetHeight(sb.jdOrigH * 1.5)
+		sb.jdMine = { x = x, y = y }
+		for _, key in ipairs({ "Left", "Middle", "Right" }) do
+			if sb[key] and sb[key].SetHeight then sb[key]:SetHeight(sb.jdOrigH * 1.5) end
+		end
+		-- The sort button beside it, level with it, at the game's gap.
+		local ab = BagItemAutoSortButton
+		if ab and ab:IsVisible() then
+			local ka = (ab:GetEffectiveScale() or 1) / (frame:GetEffectiveScale() or 1)
+			local _, arel = ab:GetPoint(1)
+			if arel ~= sb and ab:GetLeft() then ab.jdGap = ab:GetLeft() * ka - fl - g.r end
+			if ab.jdGap then
+				ab:ClearAllPoints()
+				ab:SetPoint("LEFT", sb, "RIGHT", ab.jdGap / ka, 0)
+			end
+		end
+		homeL, homeR = x0, g.l - 6
+	end
+	local gy
+	if rowTop then
+		gy = rowTop - rowH - rowH / 2 - labelRoom
+	else
+		gy = y0 - labelRoom
+	end
+	local shift = y0 - gy
+	-- How deep each section goes: its deepest cell.
+	for _, r in ipairs(regions or {}) do
+		r.rows = 0
+		for _, v in pairs(pos) do
+			if v.col and v.col >= r.col0 and v.col < r.col0 + r.cols then r.rows = math.max(r.rows, v.row + 1) end
+		end
+	end
+	ShowLabels(frame, regions, x0, gy, dx, dx - (btns[1]:GetWidth() or 37), pitch + STRIP, cellH,
+		btns[1]:GetFrameLevel())
+	for _, b in ipairs(btns) do
+		local s = pos[(BagOf(b) or -1) .. ":" .. b:GetID()]
+		if s and s.home then
+			-- As tall as the search box, level with it, no price, in the
+			-- middle between the grid's left and the box (user, 2026-12-07).
+			local w, h = b:GetWidth() or cellH, b:GetHeight() or cellH
+			if rowTop then
+				local sc = rowH / h
+				local cx, cy = (homeL + homeR) / 2, rowTop - rowH / 2
+				Put(b, (cx - w * sc / 2) / sc, (cy + h * sc / 2) / sc)
+				b:SetScale(sc)
+				b.jdHalf = true
+			else
+				Put(b, x0 - dx - 4, y0)
+			end
+		elseif s and s.col then
+			Put(b, x0 + s.col * dx, gy - s.row * (pitch + STRIP))
+			rows = math.max(rows, s.row + 1)
+		else
+			extra[#extra + 1] = b
+		end
+	end
+	-- The reagent bag's buttons, their window kept out of sight (SpreadRows).
+	local rf = Absorbed() and ReagentFrame()
+	if rf then
+		local level = btns[1]:GetFrameLevel()
+		for _, b in ipairs(FrameButtons(rf)) do
+			local s = pos[REAGENT_BAG .. ":" .. b:GetID()]
+			b.jdInBox = true
+			if s and s.col then
+				if b:GetFrameLevel() ~= level then b:SetFrameLevel(level) end
+				if b.jdPrice then b.jdPrice.fs:GetParent():SetFrameLevel(level + 5) end
+				Put(b, x0 + s.col * dx, gy - s.row * (pitch + STRIP))
+				rows = math.max(rows, s.row + 1)
+			end
+		end
+	end
+	-- Quiver, ammo pouch and the like: rows of their own, in the game's order.
+	table.sort(extra, function(a, b)
+		if math.abs(a.jdBase.y - b.jdBase.y) > 2 then return a.jdBase.y > b.jdBase.y end
+		return a.jdBase.x < b.jdBase.x
+	end)
+	for k, b in ipairs(extra) do
+		local r, c = rows + math.floor((k - 1) / C), (k - 1) % C
+		Put(b, x0 + c * dx, gy - r * (pitch + STRIP))
+	end
+	local allRows = rows + math.ceil(#extra / C)
+	local h = frame:GetHeight() or 0
+	local heightOurs = frame.jdH and math.abs(h - frame.jdH) < 0.01
+	local base = heightOurs and frame.jdBaseH or h
+	frame.jdBaseH = base
+	frame.jdH = base - #ys * pitch + allRows * (pitch + STRIP) + shift
+	frame:SetHeight(frame.jdH)
+	lastLayout = { at = date("%H:%M:%S"), buttons = #btns, gameCols = C, gameRows = #ys, dx = dx,
+		pitch = pitch, rows = rows, extra = #extra, reset = reset, shift = shift }
+end
+
+-- The reagent bag in a window of its own: one Crafting frame and fill round
+-- all its slots, like the Crafting section of the Combined Backpack, no frame
+-- per item (user, 2026-12-07).
+local function BoxReagentBag(frame)
+	local btns = FrameButtons(frame)
+	local isReagent = #btns > 0
+	for _, b in ipairs(btns) do
+		if BagOf(b) ~= REAGENT_BAG then isReagent = false break end
+	end
+	for _, b in ipairs(btns) do b.jdInBox = isReagent end
+	local fl, ft = frame:GetLeft(), frame:GetTop()
+	if not (isReagent and fl and ft) then
+		if frame.jdReagentBox then frame.jdReagentBox:Hide() end
+		return
+	end
+	local left, right, top, bottom
+	for _, b in ipairs(btns) do
+		local l, r, t, bt = b:GetLeft(), b:GetRight(), b:GetTop(), b:GetBottom()
+		if not (l and r and t and bt) then return end
+		left, right = math.min(left or l, l), math.max(right or r, r)
+		top, bottom = math.max(top or t, t), math.min(bottom or bt, bt)
+	end
+	local box = frame.jdReagentBox
+	if not box then
+		box = CreateFrame("Frame", nil, frame)
+		box.bg = box:CreateTexture(nil, "BACKGROUND")
+		box.bg:SetAllPoints()
+		box.edges = {}
+		for i, pts in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+			{ "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+			local e = box:CreateTexture(nil, "BORDER")
+			e:SetPoint(pts[1])
+			e:SetPoint(pts[2])
+			if pts[3] then e:SetHeight(1) else e:SetWidth(1) end
+			box.edges[i] = e
+		end
+		frame.jdReagentBox = box
+	end
+	local c, pad = LOOK[GROUP_CRAFT].color, 2
+	-- The last row's price strips inside too.
+	bottom = bottom - (STRIP - 1)
+	box:SetFrameLevel(math.max(frame:GetFrameLevel() + 1, btns[1]:GetFrameLevel()))
+	box:ClearAllPoints()
+	box:SetPoint("TOPLEFT", frame, "TOPLEFT", left - fl - pad, top - ft + pad)
+	box:SetSize(right - left + 2 * pad, top - bottom + 2 * pad)
+	box.bg:SetColorTexture(c[1], c[2], c[3], 0.12)
+	for _, e in ipairs(box.edges) do e:SetColorTexture(c[1], c[2], c[3], 0.9) end
+	box:Show()
+end
+
+-- The reagent bag's window, while its slots are in the Combined Backpack: off
+-- the screen (its buttons are anchored into the backpack).
+local function HideReagentFrame(fr)
+	if InCombatLockdown() then return end
+	fr:ClearAllPoints()
+	fr:SetPoint("BOTTOMRIGHT", UIParent, "TOPLEFT", -50, 50)
+	if fr.jdReagentBox then fr.jdReagentBox:Hide() end
+	local cb = ContainerFrameCombinedBags
+	if cb and fr:GetFrameStrata() ~= cb:GetFrameStrata() then fr:SetFrameStrata(cb:GetFrameStrata()) end
+	for _, b in ipairs(FrameButtons(fr)) do b.jdInBox = true end
+end
+
 local function SpreadRows()
+	-- The game opens the backpack without the reagent bag: open it too.
+	-- Once per opening of the backpack, so a bag the game won't open is not
+	-- tried over and over.
+	local cb = ContainerFrameCombinedBags
+	if Absorbed() and not cb.jdReagentTried and not InCombatLockdown() and IsBagOpen and OpenBag
+		and not IsBagOpen(REAGENT_BAG) then
+		cb.jdReagentTried = true
+		pcall(OpenBag, REAGENT_BAG)
+	end
 	for _, fr in ipairs(BagFrames()) do
-		local ok, err = pcall(SpreadFrame, fr)
+		local ok, err
+		if fr ~= ContainerFrameCombinedBags and fr:GetID() == REAGENT_BAG and Absorbed() then
+			ok, err = pcall(HideReagentFrame, fr)
+		else
+			ok, err = pcall(fr == ContainerFrameCombinedBags and LayoutCombined or SpreadFrame, fr)
+		end
 		if not ok and QuestKillXP_ReportError then QuestKillXP_ReportError("BagValue rows", err) end
+		if fr ~= ContainerFrameCombinedBags and fr:IsShown() and not (fr:GetID() == REAGENT_BAG and Absorbed()) then
+			ok, err = pcall(BoxReagentBag, fr)
+			if not ok and QuestKillXP_ReportError then QuestKillXP_ReportError("BagValue reagent", err) end
+		end
 	end
 end
 
@@ -848,6 +1578,7 @@ local function SoonSpread()
 	C_Timer.After(0, function()
 		spreadPending = false
 		SpreadRows()
+		RefreshPrices()
 	end)
 end
 
@@ -871,6 +1602,22 @@ local function OnBagHide()
 	end)
 end
 
+-- Bag windows opening and closing, for the debug dump (user, 2026-12-07:
+-- the reagent bag stopped opening).
+local frameLog = {}
+local function FrameState(fr)
+	local l, t = fr:GetLeft(), fr:GetTop()
+	return string.format("%s id=%s shown=%s at %s,%s scale=%.2f alpha=%.2f w=%s h=%s",
+		fr:GetName() or "?", tostring(fr:GetID()), tostring(fr:IsShown()),
+		l and math.floor(l) or "-", t and math.floor(t) or "-", fr:GetScale() or 0, fr:GetAlpha() or 0,
+		math.floor(fr:GetWidth() or 0), math.floor(fr:GetHeight() or 0))
+end
+local function LogFrame(fr, what)
+	local ok, st = pcall(FrameState, fr)
+	frameLog[#frameLog + 1] = date("%H:%M:%S") .. " " .. what .. " " .. (ok and st or tostring(st))
+	if #frameLog > 60 then table.remove(frameLog, 1) end
+end
+
 local function WatchBagFrames()
 	local frames = { ContainerFrameCombinedBags }
 	for i = 1, (NUM_CONTAINER_FRAMES or 13) do frames[#frames + 1] = _G["ContainerFrame" .. i] end
@@ -878,7 +1625,24 @@ local function WatchBagFrames()
 		if f then
 			f:HookScript("OnShow", OnBagShow)
 			f:HookScript("OnHide", OnBagHide)
+			f:HookScript("OnShow", function(self) LogFrame(self, "show") end)
+			f:HookScript("OnHide", function(self) LogFrame(self, "hide") end)
 		end
+	end
+	-- The reagent bag shut with the backpack it is shown in.
+	if ContainerFrameCombinedBags then
+		ContainerFrameCombinedBags:HookScript("OnHide", function(self)
+			self.jdReagentTried = nil
+			if NumSlots(REAGENT_BAG) > 0 and IsBagOpen and CloseBag and IsBagOpen(REAGENT_BAG) then
+				pcall(CloseBag, REAGENT_BAG)
+			end
+		end)
+	end
+	if type(ToggleBag) == "function" then
+		hooksecurefunc("ToggleBag", function(id)
+			frameLog[#frameLog + 1] = date("%H:%M:%S") .. " ToggleBag " .. tostring(id)
+				.. " open=" .. tostring(IsBagOpen and IsBagOpen(id))
+		end)
 	end
 end
 
@@ -892,20 +1656,105 @@ local function SoonRefresh()
 	end)
 end
 
+-- ------------------------------------------------------------ debug dump
+-- Written into QuestKillXPDB.bagDebug on every /reload and logout, so the
+-- bags can be checked from the saved file instead of guessed (user,
+-- 2026-12-07): settings, the layout, every item with its section, value and
+-- wanted place, which items are not where they should be, the sort log.
+local GROUP_NAME = { [0] = "home", "gear", "use", "craft", "recipe", "other", "quest", "junk" }
+
+local function ItemName(t)
+	local name = t.hyperlink and t.hyperlink:match("%[(.-)%]")
+	return name or tostring(t.itemID)
+end
+
+local function Dump()
+	if type(QuestKillXPDB) ~= "table" then return end
+	local d = {
+		at = date("%Y-%m-%d %H:%M:%S"),
+		combinedBags = GetCVar and GetCVar("combinedBags"),
+		columns = Columns(),
+		autoOff = AutoSortOff(),
+		autoBroken = autoBroken or false,
+		sortingNow = sorting or false,
+		bagScale = BAG_SCALE,
+		layout = lastLayout,
+		log = sortLog,
+	}
+	local bags = {}
+	for bag = 0, LastBag() do
+		local _, family = 0, nil
+		if Container.GetContainerNumFreeSlots then _, family = Container.GetContainerNumFreeSlots(bag) end
+		bags[#bags + 1] = bag .. ": " .. NumSlots(bag) .. " slots, family " .. tostring(family)
+			.. (PlainBag(bag) and "" or " (not sorted)")
+	end
+	d.bags = bags
+	local pos, blockOf, R = VisualPlan()
+	d.rows = R
+	local list = {}
+	local dumpBags = {}
+	for bag = 0, LastBag() do
+		if PlainBag(bag) then dumpBags[#dumpBags + 1] = bag end
+	end
+	if Absorbed() then dumpBags[#dumpBags + 1] = REAGENT_BAG end
+	for _, bag in ipairs(dumpBags) do
+		do
+			for slot = 1, NumSlots(bag) do
+				local key = bag .. ":" .. slot
+				local t = Item(bag, slot)
+				local p = pos[key]
+				local where = not p and "NOT PLACED" or p.home and "home" or ("r" .. p.row .. " c" .. p.col)
+				if t then
+					local g = Group(t, bag, slot)
+					list[#list + 1] = string.format("%s %s x%d %s %s at %s", key, ItemName(t), t.stackCount or 1,
+						GROUP_NAME[g] or tostring(g), tostring(StackValue(t)), where)
+				else
+					list[#list + 1] = string.format("%s empty (%s) at %s", key, tostring(GROUP_NAME[blockOf[key]] or "-"), where)
+				end
+			end
+		end
+	end
+	d.slots = list
+	d.frameLog = frameLog
+	local frames = {}
+	local all = { ContainerFrameCombinedBags }
+	for i = 1, (NUM_CONTAINER_FRAMES or 13) do all[#all + 1] = _G["ContainerFrame" .. i] end
+	for _, fr in pairs(all) do
+		if fr then
+			local ok, st = pcall(FrameState, fr)
+			frames[#frames + 1] = ok and st or tostring(st)
+		end
+	end
+	d.frames = frames
+	d.reagentBag = string.format("id=%s slots=%s open=%s", tostring(REAGENT_BAG), tostring(NumSlots(REAGENT_BAG)),
+		tostring(IsBagOpen and IsBagOpen(REAGENT_BAG)))
+	QuestKillXPDB.bagDebug = d
+end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
+f:RegisterEvent("PLAYER_LOGOUT")
 f:RegisterEvent("BAG_UPDATE_DELAYED")
 f:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 for _, e in ipairs({ "PLAYER_REGEN_ENABLED", "MERCHANT_CLOSED", "MAIL_CLOSED", "BANKFRAME_CLOSED",
-	"AUCTION_HOUSE_CLOSED", "TRADE_CLOSED", "PLAYER_ENTERING_WORLD" }) do
+	"AUCTION_HOUSE_CLOSED", "TRADE_CLOSED", "PLAYER_ENTERING_WORLD", "INVENTORY_SEARCH_UPDATE" }) do
 	pcall(f.RegisterEvent, f, e)
 end
 f:SetScript("OnEvent", function(_, event)
 	local ok, err = pcall(function()
+		if event == "PLAYER_LOGOUT" then
+			Dump()
+			return
+		end
 		if event == "PLAYER_LOGIN" then
 			WatchBagFrames()
 			if type(UpdateContainerFrameAnchors) == "function" then
-				hooksecurefunc("UpdateContainerFrameAnchors", function() pcall(ScaleBags) SoonSpread() end)
+				hooksecurefunc("UpdateContainerFrameAnchors", function()
+					pcall(ScaleBags)
+					local rf = Absorbed() and ReagentFrame()
+					if rf then pcall(HideReagentFrame, rf) end
+					SoonSpread()
+				end)
 			end
 			-- The game laying the buttons out again: rows apart again.
 			local frames = { ContainerFrameCombinedBags }
@@ -923,6 +1772,9 @@ f:SetScript("OnEvent", function(_, event)
 					SoonAutoSort(0.3)
 				end)
 			end
+		elseif event == "INVENTORY_SEARCH_UPDATE" then
+			-- Typing in the bag search: prices off the dimmed items.
+			SoonRefresh()
 		elseif event == "BAG_UPDATE_DELAYED" or event == "GET_ITEM_INFO_RECEIVED" then
 			SoonRefresh()
 			SoonSpread()
