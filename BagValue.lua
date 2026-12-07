@@ -718,7 +718,13 @@ local function Busy()
 	return false
 end
 
+-- Off in the options (QuestKillXPDB.noBagSort): prices stay, no moving.
+local function AutoSortOff()
+	return type(QuestKillXPDB) == "table" and QuestKillXPDB.noBagSort and true or false
+end
+
 local function AutoSort()
+	if AutoSortOff() then return end
 	if autoBroken or sorting or #BagFrames() > 0 or Busy() then return end
 	-- The Combined Backpack seen once at least, so the layout is known.
 	if CachedGrid() == nil and (not GetCVarBool or GetCVarBool("combinedBags") ~= false) then return end

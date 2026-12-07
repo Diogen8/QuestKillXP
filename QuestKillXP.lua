@@ -1964,9 +1964,14 @@ local function MakeOptions()
 		function() return not DB.noTrackerGrip end,
 		function(v) DB.noTrackerGrip = not v; UpdateTrackerXP() end)
 
+	-- The bags sorting themselves by price while closed (BagValue.lua).
+	local bagSortCb = Check(gripCb, "Bags: sort automatically by section and price",
+		function() return not DB.noBagSort end,
+		function(v) DB.noBagSort = not v end)
+
 	local reset = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
 	reset:SetSize(120, 22)
-	reset:SetPoint("TOPLEFT", gripCb, "BOTTOMLEFT", 2, -10)
+	reset:SetPoint("TOPLEFT", bagSortCb, "BOTTOMLEFT", 2, -10)
 	reset:SetText("Reset position")
 	reset:SetScript("OnClick", function()
 		DB.pos, DB.dmgPos = nil, nil
