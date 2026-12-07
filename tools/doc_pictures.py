@@ -30,7 +30,8 @@ BOXES = {
     7: (1556, 372, 1956, 1058),   # the zone's quests and the page the click opened
 }
 RING = {3: (2321, 277, 30)}       # the quests button on the minimap
-UNION = {8: 4}                    # the level popup together with the window it belongs to
+UNION = {8: 4}
+FRAME = {8}                       # the lit part framed in gold, the rest is context                    # the level popup together with the window it belongs to
 
 
 def note_box(img, note):
@@ -66,6 +67,10 @@ def main():
             box = tuple(v * k for v in BOXES[step])
         else:
             box = note_box(img, n)
+        if step in FRAME:
+            x1, y1, x2, y2 = box
+            p = 6 * k
+            ImageDraw.Draw(img).rectangle((x1 - p, y1 - p, x2 + p, y2 + p), outline=(255, 209, 0), width=max(2, int(3 * k)))
         if step in UNION and notes.get(UNION[step]):
             o = note_box(img, notes[UNION[step]])
             box = (min(box[0], o[0]), min(box[1], o[1]), max(box[2], o[2]), max(box[3], o[3]))
