@@ -30,8 +30,8 @@ BOXES = {
     7: (1556, 372, 1956, 1058),   # the zone's quests and the page the click opened
 }
 RING = {3: (2321, 277, 30)}       # the quests button on the minimap
-UNION = {8: 4}
-FRAME = {8}                       # the lit part framed in gold, the rest is context                    # the level popup together with the window it belongs to
+UNION = {8: 4}                    # the level popup together with the window it belongs to
+FRAME = {8, 11, 12}               # small parts framed in gold, the rest is context
 
 
 def note_box(img, note):
