@@ -401,6 +401,9 @@ end
 -- the longest price needs, at most 1.3 (1.6 was too big, user); past that the
 -- prices get smaller, all alike.
 local BAG_SCALE = 1.15
+-- Then the whole window and all in it 15% smaller (user, 2026-12-07: 33%
+-- was too much), the prices with it.
+local BAG_SIZE = 0.85
 
 local function ScaleBags()
 	local frames = { ContainerFrameCombinedBags }
@@ -411,7 +414,7 @@ local function ScaleBags()
 			-- The game's own scale: what it set since we last did, or what we
 			-- multiplied last time.
 			if not fr.jdScaled or math.abs(cur - fr.jdScaled) > 0.001 then fr.jdGame = cur end
-			local want = (fr.jdGame or cur) * BAG_SCALE
+			local want = (fr.jdGame or cur) * BAG_SCALE * BAG_SIZE
 			if math.abs(cur - want) > 0.001 then fr:SetScale(want) end
 			fr.jdScaled = want
 		end
@@ -1571,20 +1574,40 @@ local function SpreadRows()
 	end
 end
 
+-- The game lays a bag out when it opens; ours comes a frame later. That frame
+-- showed the game's order for a moment (user, 2026-12-07: on B the backpack
+-- jumped), so a bag that just opened stays unseen until ours is done. (Laying
+-- ours out in the same frame left the window too short: the game sets its
+-- height after.)
 local spreadPending
+local hiddenTill = {}
+local function ShowAgain()
+	for fr in pairs(hiddenTill) do
+		hiddenTill[fr] = nil
+		if fr.SetAlpha then fr:SetAlpha(1) end
+	end
+end
+
 local function SoonSpread()
 	if spreadPending then return end
 	spreadPending = true
 	C_Timer.After(0, function()
 		spreadPending = false
-		SpreadRows()
-		RefreshPrices()
+		local ok, err = pcall(SpreadRows)
+		if ok then ok, err = pcall(RefreshPrices) end
+		ShowAgain()
+		if not ok and QuestKillXP_ReportError then QuestKillXP_ReportError("BagValue spread", err) end
 	end)
 end
 
 -- ------------------------------------------------------------ wiring
-local function OnBagShow()
+local function OnBagShow(fr)
 	pcall(ScaleBags)
+	if fr and fr.SetAlpha and not hiddenTill[fr] then
+		hiddenTill[fr] = true
+		fr:SetAlpha(0)
+		C_Timer.After(0.3, ShowAgain)   -- never left unseen, whatever happens
+	end
 	SoonSpread()
 	-- Opened mid-sort: let it finish out of sight next time instead.
 	if sorting and sortQuiet then StopSort() end
