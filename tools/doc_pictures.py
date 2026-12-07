@@ -25,6 +25,7 @@ MIN_W = 1000          # of a 2560-wide shot: enough of the screen to see where i
 BOXES = {
     2: (556, 1072, 1986, 1384),   # the XP table and the whole bar under it
     3: (2265, 0, 2560, 345),      # the minimap with its buttons
+    4: (1006, 375, 1555, 1015),   # Quests for you, its columns framed (GOLD)
     # User: every window whole, the zone list on the left too.
     5: (997, 367, 1926, 1025),    # the zone list and the zone's quests beside it
     6: (997, 367, 2335, 1025),    # the zone list, the zone's quests and the chain
@@ -34,7 +35,8 @@ RING = {3: (2321, 277, 30)}       # the quests button on the minimap
 UNION = {8: 4}                    # the level popup together with the window it belongs to
 FRAME = {8, 11, 12}               # small parts framed in gold, the rest is context
 XP_TABLE, XP_BAR = (1073, 1072, 1475, 1322), (556, 1352, 1986, 1384)
-GOLD = {2: [XP_TABLE, XP_BAR]}    # more than one part framed
+GOLD = {2: [XP_TABLE, XP_BAR],    # more than one part framed
+        4: [(1015, 427, 1545, 453)]}  # the column heads the description lists
 # The bar alone first, from a shot without the popup (user: so nobody thinks
 # the popup is always there): (picture, shot of this step, the part).
 PLAIN = ("02-xp-bar-plain.jpg", 12, XP_BAR)
@@ -71,7 +73,7 @@ def main():
     for step, n in sorted(notes.items()):
         name = names.get("%02d" % step)
         shot = crop_tour.find_shot(n["when"])
-        if not name or not shot or step in (1, 4, 14):   # welcome, mail: only the tour card; 4: same as 5
+        if not name or not shot or step in (1, 14):   # welcome, mail: only the tour card
             continue
         img = Image.open(shot).convert("RGB")
         k = img.width / 2560
