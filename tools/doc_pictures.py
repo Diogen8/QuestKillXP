@@ -32,6 +32,17 @@ BOXES = {
 RING = {3: (2321, 277, 30)}       # the quests button on the minimap
 UNION = {8: 4}                    # the level popup together with the window it belongs to
 FRAME = {8, 11, 12}               # small parts framed in gold, the rest is context
+XP_TABLE, XP_BAR = (1073, 1072, 1475, 1322), (556, 1352, 1986, 1384)
+GOLD = {2: [XP_TABLE, XP_BAR]}    # more than one part framed
+# The bar alone first, from a shot without the popup (user: so nobody thinks
+# the popup is always there): (picture, shot of this step, the part).
+PLAIN = ("02-xp-bar-plain.jpg", 12, XP_BAR)
+
+
+def gold(img, box, k):
+    x1, y1, x2, y2 = box
+    p = 6 * k
+    ImageDraw.Draw(img).rectangle((x1 - p, y1 - p, x2 + p, y2 + p), outline=(255, 209, 0), width=max(2, int(3 * k)))
 
 
 def note_box(img, note):
@@ -55,7 +66,7 @@ def frame(img, box):
 
 def main():
     notes = {n["step"]: n for n in crop_tour.photos()}
-    names = {f[:2]: f for f in os.listdir(TOUR) if f.endswith(".jpg")}
+    names = {f[:2]: f for f in os.listdir(TOUR) if f.endswith(".jpg") and "plain" not in f}
     for step, n in sorted(notes.items()):
         name = names.get("%02d" % step)
         shot = crop_tour.find_shot(n["when"])
@@ -68,9 +79,9 @@ def main():
         else:
             box = note_box(img, n)
         if step in FRAME:
-            x1, y1, x2, y2 = box
-            p = 6 * k
-            ImageDraw.Draw(img).rectangle((x1 - p, y1 - p, x2 + p, y2 + p), outline=(255, 209, 0), width=max(2, int(3 * k)))
+            gold(img, box, k)
+        for b in GOLD.get(step, ()):
+            gold(img, tuple(v * k for v in b), k)
         if step in UNION and notes.get(UNION[step]):
             o = note_box(img, notes[UNION[step]])
             box = (min(box[0], o[0]), min(box[1], o[1]), max(box[2], o[2]), max(box[3], o[3]))
@@ -80,6 +91,18 @@ def main():
         out = img.crop(frame(img, box)).resize((W, H), Image.LANCZOS)
         out.save(os.path.join(TOUR, name), quality=90)
         print(name)
+    name, step, part = PLAIN
+    img = Image.open(crop_tour.find_shot(notes[step]["when"])).convert("RGB")
+    k = img.width / 2560
+    box = tuple(int(v * k) for v in part)
+    # The split bar shows only under the mouse, and the table only on a
+    # right-click: the bar as it looks under the mouse, from step 2's shot
+    # (the table ends above it), on a screen without the table.
+    lit = Image.open(crop_tour.find_shot(notes[2]["when"])).convert("RGB")
+    img.paste(lit.crop(box), box[:2])
+    gold(img, box, k)
+    img.crop(frame(img, box)).resize((W, H), Image.LANCZOS).save(os.path.join(TOUR, name), quality=90)
+    print(name)
 
 
 if __name__ == "__main__":
