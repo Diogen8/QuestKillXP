@@ -2126,7 +2126,9 @@ local function MakeOptions()
 	end)
 	local function ShowDev()
 		local loaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-		photos:SetShown(_G.JohnDezzerDev or (loaded and Try(loaded, "JohnDezzerDev")) and true or false)
+		local dev = _G.JohnDezzerDev or (loaded and Try(loaded, "JohnDezzerDev"))
+		-- Not on the tour's own settings screenshot (Intro.lua's photo run).
+		photos:SetShown(dev and not ns.introPhotos and true or false)
 	end
 	body:SetSize(COLS * CW + (COLS - 1) * GAP, rows * (CH + GAP) + 34)
 

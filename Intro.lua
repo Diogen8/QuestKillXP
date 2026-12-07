@@ -137,6 +137,15 @@ local STEPS = {
 	  enter = function() if ns.ShowBarTip then ns.ShowBarTip(true) end end,
 	  leave = function() if ns.ShowBarTip then ns.ShowBarTip(false) end end,
 	  target = function() return { Visible(_G.QuestKillXPBar), Visible(_G.QuestKillXPTip) } end,
+	  -- The photo run's cut: the table and the bar's left part under it, not
+	  -- the bar's whole width (a thin strip with a small table, user).
+	  photoRect = function()
+		local bar, tip = Visible(_G.QuestKillXPBar), Visible(_G.QuestKillXPTip)
+		if not (bar and tip) then return end
+		local l, b = Rect(bar)
+		local tl, _, tr, tt = Rect(tip)
+		return l, b, tr, tt
+	  end,
 	  text = Gold("Your XP at a glance") .. "\n"
 		.. Sq(0.58, 0, 0.55) .. "  this level's XP\n"
 		.. Sq(0.95, 0.45, 0.1) .. "  the part from kills\n"
@@ -304,6 +313,16 @@ local STEPS = {
 		.. "  2.  " .. Icon("Interface\\TargetingFrame\\UI-RaidTargetingIcon_1") .. " a star appears on the map and minimap\n"
 		.. "  3.  this arrow leads you there, with the distance\n\n"
 		.. Grey("The star goes away once you reach it. An example star is set just east of you now.") },
+	-- The bags (BagValue.lua): opened for the step, closed after it.
+	{ title = "Bags",
+	  enter = function() if OpenAllBags then pcall(OpenAllBags) end end,
+	  leave = function() if CloseAllBags then pcall(CloseAllBags) end end,
+	  target = function() return Visible(_G.ContainerFrameCombinedBags) or Visible(_G.ContainerFrame1) end,
+	  text = Gold("What is it all worth?") .. "\n"
+		.. DOT .. "under every slot: what the stack sells for at a vendor\n"
+		.. DOT .. "the bottom line: the total, and what " .. White("Scrap") .. " will sell\n"
+		.. DOT .. "sections, most valuable first: " .. White("Gear, Use, Crafting, Recipes, Other, Quest, Scrap") .. "\n\n"
+		.. Grey("Sorting can be turned off in the settings; the prices stay.") },
 	{ title = "Mail",
 	  text = Gold("Sending stacks to an alt?") .. "\n"
 		.. "At a mailbox, on the " .. White("Send Mail") .. " tab:\n"
@@ -331,6 +350,8 @@ local function Done(seen)
 	if s and s.leave then pcall(s.leave) end
 	SyncZones(false)
 	cur = nil
+	ns.introPhotos = nil
+	if ns.photoUnzoom then pcall(ns.photoUnzoom) end   -- the photo run's hidden card back
 	if tour then tour:Hide() end
 end
 
@@ -730,17 +751,55 @@ end
 -- Photo mode ("Screenshot the intro", author only): the tour goes through every
 -- step by itself and takes a game screenshot of each (Screenshots folder),
 -- for showing the tour to others. Stops if the tour is closed or a fight starts.
+-- Each shot also notes where the step's lit part is (no lit part: the card),
+-- on UIParent's scale, in QuestKillXPGlobal.photos: tools/crop_tour.py cuts
+-- each screenshot around it (user: the shown thing big, not the whole screen).
+-- ns.introPhotos hides the author's own button on the settings shot.
+local function PhotoNote()
+	local s = cur and STEPS[cur]
+	if not s then return end
+	local l, b, r, t
+	if s.photoRect then l, b, r, t = s.photoRect() end
+	if not l then l, b, r, t = Rect(s.target and s.target()) end
+	if not l then l, b, r, t = Rect(tour.card) end
+	local list = QuestKillXPGlobal.photos
+	list[#list + 1] = { step = cur, title = s.title, when = date("%m%d%y_%H%M%S"),
+		w = UIParent:GetWidth(), h = UIParent:GetHeight(), l = l, b = b, r = r, t = t }
+end
+
+-- For each shot (user, 2026-12-07): no tour card, arrow or dimming on it
+-- (useful in the game, they steal the eye in a picture), except on steps
+-- with nothing lit: there the card is the picture. The game's scale stays as
+-- it is (scaling the whole interface up blew up the whole screen); the cut
+-- around the shown thing is made afterwards.
+ns.photoUnzoom = function()
+	if tour then tour:SetAlpha(1) end
+end
+
 local function StartPhotos()
 	if InCombatLockdown and InCombatLockdown() then return end
+	ns.introPhotos = true
+	QuestKillXPGlobal = type(QuestKillXPGlobal) == "table" and QuestKillXPGlobal or {}
+	QuestKillXPGlobal.photos = {}
 	Show(1, 1)
+	local function Running() return cur and tour and tour:IsShown() end
 	local function Shoot()
-		if not cur or not (tour and tour:IsShown()) then return end
-		Screenshot()
-		C_Timer.After(1.2, function()
-			if not cur or not (tour and tour:IsShown()) then return end
-			if cur >= #STEPS then Done(true) return end
-			Show(cur + 1, 1)
-			C_Timer.After(2, Shoot)
+		if not Running() then return end
+		local s = STEPS[cur]
+		local lit = s.target and Rect(s.target())
+		if lit then tour:SetAlpha(0) end
+		C_Timer.After(0.3, function()
+			if Running() then
+				pcall(PhotoNote)
+				Screenshot()
+			end
+			C_Timer.After(0.8, function()
+				if tour then tour:SetAlpha(1) end
+				if not Running() then return end
+				if cur >= #STEPS then Done(true) return end
+				Show(cur + 1, 1)
+				C_Timer.After(2, Shoot)
+			end)
 		end)
 	end
 	C_Timer.After(2.5, Shoot)   -- the welcome scene's models load first

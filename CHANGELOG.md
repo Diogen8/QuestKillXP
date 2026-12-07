@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Tour: a Bags step (prices, total, sections).
+- Tour pictures (docs/tour) cut around the part each step shows, without the tour's card, arrow or dimming.
+- Author tools: the screenshot run notes where each step's part is (tools/crop_tour.py cuts the shots, tools/gallery_cards.py makes the CurseForge gallery); its button shows only with the author's own JohnDezzerDev addon.
+
 ## 0.3.0
 
 - Bags: each item's vendor price (whole stack) on a strip under its cell; the bag's bottom line shows the total and what Scrap will sell for.
