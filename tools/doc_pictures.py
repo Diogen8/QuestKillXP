@@ -25,9 +25,10 @@ MIN_W = 1000          # of a 2560-wide shot: enough of the screen to see where i
 BOXES = {
     2: (556, 1072, 1986, 1384),   # the XP table and the whole bar under it
     3: (2265, 0, 2560, 345),      # the minimap with its buttons
-    5: (1008, 378, 1902, 830),    # the zone list's top and the zone's quests
-    6: (1560, 378, 2335, 985),    # the zone's quests and the chain beside them
-    7: (1556, 372, 1956, 1058),   # the zone's quests and the page the click opened
+    # User: every window whole, the zone list on the left too.
+    5: (997, 367, 1926, 1025),    # the zone list and the zone's quests beside it
+    6: (997, 367, 2335, 1025),    # the zone list, the zone's quests and the chain
+    7: (997, 367, 1960, 1060),    # the zone list, the zone's quests and the page
 }
 RING = {3: (2321, 277, 30)}       # the quests button on the minimap
 UNION = {8: 4}                    # the level popup together with the window it belongs to
