@@ -110,22 +110,23 @@ BOXES = {
     6: (1560, 378, 2335, 985),    # the zone's quests and the chain beside them
     7: (1556, 372, 1956, 1058),   # the zone's quests and the page the click opened
 }
-WIDE = {5}   # pictures wider than tall: under the title, the card's whole width
+TEXT_W = 470                       # the words' column on the left
+FREE = (70 + TEXT_W + 50, 60, W - 50, H - 60)   # the room right of it
+WIDE = {2, 5}   # pictures wider than tall: under the title, the card's whole width
 
 
 def picture(step, shot, note):
     img = Image.open(shot).convert("RGB")
     k = img.width / 2560
     if step == 2:
-        # XP bar (user: the bar itself didn't show): the table, and the bar's
-        # left part under it, big.
-        tbl = img.crop(tuple(int(v * k) for v in (1073, 1072, 1475, 1345)))
-        bar = img.crop(tuple(int(v * k) for v in (560, 1350, 1330, 1384)))
-        bar = bar.resize((int(bar.width * 1.3), int(bar.height * 1.3)), Image.LANCZOS)
-        tbl = tbl.resize((int(tbl.width * 1.5), int(tbl.height * 1.5)), Image.LANCZOS)
-        out = Image.new("RGB", (max(tbl.width, bar.width), tbl.height + 30 + bar.height), (12, 10, 8))
+        # XP bar (user: the bar itself didn't show, then: cut off): the table
+        # big, and the whole bar under it, end to end.
+        tbl = img.crop(tuple(int(v * k) for v in (1073, 1072, 1475, 1322)))
+        bar = img.crop(tuple(int(v * k) for v in (556, 1352, 1986, 1384)))
+        tbl = tbl.resize((int(tbl.width * 1.6), int(tbl.height * 1.6)), Image.LANCZOS)
+        out = Image.new("RGB", (bar.width, tbl.height + 40 + bar.height), (12, 10, 8))
         out.paste(tbl, ((out.width - tbl.width) // 2, 0))
-        out.paste(bar, ((out.width - bar.width) // 2, tbl.height + 30))
+        out.paste(bar, (0, tbl.height + 40))
         return out
     if step in BOXES:
         return img.crop(tuple(int(v * k) for v in BOXES[step]))
@@ -151,12 +152,13 @@ def card(shot, pic, title, line, points, wide=False):
 
     # The picture, framed in gold: on the right, or under the title (wide).
     if wide:
-        pic = fit(pic, W - 120, H - 300, most=2.0)
-        px, py = (W - pic.width) // 2, 260 + (H - 300 - pic.height) // 2
+        pic = fit(pic, W - 120, H - 290, most=2.0)
+        px, py = (W - pic.width) // 2, 240 + (H - 280 - pic.height) // 2
     else:
-        pic = fit(pic, 1000, 780, most=2.0)
-        px = W - 50 - pic.width
-        py = (H - pic.height) // 2
+        # Centred in the room the words leave (user: not pressed to the edge).
+        pic = fit(pic, FREE[2] - FREE[0], FREE[3] - FREE[1], most=2.5)
+        px = FREE[0] + (FREE[2] - FREE[0] - pic.width) // 2
+        py = FREE[1] + (FREE[3] - FREE[1] - pic.height) // 2
     d.rectangle((px - 8, py - 8, px + pic.width + 7, py + pic.height + 7), fill=(10, 8, 6))
     d.rectangle((px - 3, py - 3, px + pic.width + 2, py + pic.height + 2), outline=(196, 156, 60), width=3)
     bg.paste(pic, (px, py))
@@ -164,7 +166,7 @@ def card(shot, pic, title, line, points, wide=False):
     if wide:
         return words_top(bg, d, title, line, points)
     # The words on the left.
-    left, width = 70, px - 70 - 50
+    left, width = 70, TEXT_W
     logo = Image.open(LOGO).convert("RGB").resize((72, 72), Image.LANCZOS)
     bg.paste(logo, (left, 60))
     d.text((left + 88, 70), "John Dezzer's", font=font("georgia.ttf", 24), fill=SOFT)
@@ -202,9 +204,12 @@ def words_top(bg, d, title, line, points):
     x, y = 140, 136
     pf = font("segoeui.ttf", 26)
     for p in points:
+        w = 22 + d.textlength(p, font=pf)
+        if x > 140 and x + w > W - 60:   # no room left on this row: the next one
+            x, y = 140, y + 40
         d.ellipse((x, y + 14, x + 10, y + 24), fill=GOLD)
         d.text((x + 22, y), p, font=pf, fill=SOFT)
-        x += 22 + d.textlength(p, font=pf) + 48
+        x += w + 48
     d.text((60, H - 34), "John Dezzer's Adventurer Assistant  ·  World of Warcraft Forever",
            font=font("georgia.ttf", 18), fill=(150, 140, 120))
     return bg
@@ -212,9 +217,10 @@ def words_top(bg, d, title, line, points):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for old in ("04-quests-for-you.jpg",):
-        if os.path.exists(os.path.join(OUT, old)):
+    for old in os.listdir(OUT):     # last run's cards, maybe under other numbers
+        if old.endswith(".jpg"):
             os.remove(os.path.join(OUT, old))
+    shown = 0
     notes = {n["step"]: n for n in crop_tour.photos()}
     for step, (cut, title, line, points) in sorted(CARDS.items()):
         n = notes.get(step)
@@ -222,7 +228,9 @@ def main():
         if not shot:
             print("skipped", step, cut)
             continue
-        out = os.path.join(OUT, cut)
+        # Numbered 01, 02... in the order they are shown on CurseForge.
+        shown += 1
+        out = os.path.join(OUT, "%02d-%s" % (shown, cut.split("-", 1)[1]))
         card(shot, picture(step, shot, n), title, line, points, wide=step in WIDE).save(out, quality=92)
         print(os.path.basename(out))
 
