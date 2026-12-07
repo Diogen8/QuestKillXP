@@ -3,7 +3,8 @@
 ## Unreleased
 
 - Bags: each item's vendor price (whole stack) on a strip under its cell; the bag's bottom line shows the total and what Scrap will sell for.
-- Bags sort themselves while closed: gear, consumables, crafting, other, quest items, Scrap's items, each section in its own columns with a coloured frame, most valuable first.
+- Combined Backpack shows the items sorted, without moving them: gear, consumables, crafting, recipes, other, quest items, Scrap's items, each section in whole columns of its own inside one coloured frame, most valuable first. The reagent bag opens with it and shows inside: its items in their sections, its empty slots in Crafting. Empty slots are shared by section size. Prices hide on items the bag search dims. Rows are full from the top; the bag grows a row rather than mix sections. Waylaid Crates sit in Crafting, in columns of their own. The search box is taller; the hearthstone sits left of it, as tall as it, without a price.
+- Options: a checkbox to turn the bags' sorting off (thanks, Diogen8).
 - Quest XP: the game's own number first for quests in your log (Forever's XP differs from Questie's table).
 - Quest log: the quest's chain beside the log; the current quest on a dark, gold-lined strip.
 - Chat line naming the addon when the game blocks an addon action.
