@@ -5,8 +5,14 @@
 - Bags: the windows can be dragged by the title bar anywhere on screen and stay where you leave them; the bag settings menu opens with a right click.
 - Bags: always the Combined Backpack, turned back on at login if the bags were split.
 - Bags: **Bags by price** (sections and sorting) turned back on once for everyone who had it off; it stays on by default.
-- Combined Backpack: sections keep their coloured frame, no fill behind them.
+- Combined Backpack and the bank views: sections keep their coloured frame, no fill behind them.
 - Combined Backpack: the bags' total in the money line's row, on its left.
+- Bags, bank and guild bank views: the quest log's background picture instead of black, and no margins: each section's frame right under the one above, each price strip right under its item and the next row right under the strip.
+- Combined Backpack, rows: ammo and soul shards, which have no price, get no price strip and no room for one.
+- Auction house, Sell tab: dumps are now only the few cheapest auctions (a quarter of them at most) with a gap of 30% or more up to the next price; many at a low price are the market, not dumps, however dear the rest. Under 4 auctions nothing counts as a dump.
+- Auction house, Sell tab: with one group only (stacks, or gear with only exact ones or only other variants) the **On sale now** and **Price history** panels are half as tall, the one group alone in them.
+- Auction house, Sell tab: the price put in for you is one step under the median, as the **Median** button (gear: of the exact ones, else of the other variants), once all the auctions are in; change it and yours stays.
+- Market moves: only days of a full Auctionator scan count; days with only a few searches (they see a few auctions) are left out, so items no longer show up with made-up supply jumps.
 
 ## 0.4.0
 

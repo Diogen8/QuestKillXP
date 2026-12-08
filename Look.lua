@@ -105,6 +105,18 @@ end
 -- Without the picture: the darkened rock; without NineSliceUtil: grey edges.
 ns.QUEST_BAR = 21
 local QUEST_BG = "QuestLog-main-background"
+-- The quest log's background picture on a texture; without the atlas, the
+-- tinted rock. Also the bags' background (BagValue).
+function ns.QuestBgTexture(bg)
+	local has = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(QUEST_BG)
+	if not (has and pcall(bg.SetAtlas, bg, QUEST_BG, false)) then
+		bg:SetTexture(ROCK, "REPEAT", "REPEAT")
+		bg:SetHorizTile(true)
+		bg:SetVertTile(true)
+		bg:SetVertexColor(TINT[1], TINT[2], TINT[3])
+	end
+end
+
 function ns.QuestLook(f)
 	local base = f:CreateTexture(nil, "BACKGROUND", nil, -8)
 	base:SetPoint("TOPLEFT", 4, -ns.QUEST_BAR)
@@ -113,13 +125,7 @@ function ns.QuestLook(f)
 	local bg = f:CreateTexture(nil, "BACKGROUND", nil, -7)
 	bg:SetPoint("TOPLEFT", 6, -ns.QUEST_BAR)
 	bg:SetPoint("BOTTOMRIGHT", -2, 2)
-	local has = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(QUEST_BG)
-	if not (has and pcall(bg.SetAtlas, bg, QUEST_BG, false)) then
-		bg:SetTexture(ROCK, "REPEAT", "REPEAT")
-		bg:SetHorizTile(true)
-		bg:SetVertTile(true)
-		bg:SetVertexColor(TINT[1], TINT[2], TINT[3])
-	end
+	ns.QuestBgTexture(bg)
 	f.questLookBg = bg
 	local ok = NineSliceUtil and NineSliceUtil.ApplyLayoutByName
 		and pcall(NineSliceUtil.ApplyLayoutByName, f, "ButtonFrameTemplateNoPortrait")

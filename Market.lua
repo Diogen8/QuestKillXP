@@ -76,14 +76,43 @@ local function Change(now, base)
 	return (now - base) / base
 end
 
+-- Only days of a full scan count (user, 2026-12-08: a day with only a few
+-- searches, 86 items against some 75,000 on the others, let items in with
+-- +1150% supply: a search sees a few auctions). A full-scan day: one with
+-- at least FULL_SHARE as many items as the day with the most. Counted once
+-- per scan (OnDBUpdate clears it).
+local FULL_SHARE = 0.25
+local fullDays
+local function FullDays()
+	if fullDays then return fullDays end
+	local db = DB()
+	if not db then return {} end
+	local count, most = {}, 0
+	for _, entry in pairs(db) do
+		if type(entry) == "table" and type(entry.h) == "table" then
+			for key in pairs(entry.h) do
+				local n = (count[key] or 0) + 1
+				count[key] = n
+				if n > most then most = n end
+			end
+		end
+	end
+	fullDays = {}
+	for key, n in pairs(count) do
+		if n >= most * FULL_SHARE then fullDays[key] = true end
+	end
+	return fullDays
+end
+
 -- entry: Auctionator's { h = { [day] = price }, l = { ... }, a = { ... } },
 -- day a number of days kept as a string. nil: too few days.
 local function TrendOf(entry)
 	if type(entry) ~= "table" or type(entry.h) ~= "table" then return nil end
+	local full = FullDays()
 	local days = {}
 	for key in pairs(entry.h) do
 		local d = tonumber(key)
-		if d then days[#days + 1] = { d = d, key = key } end
+		if d and full[key] then days[#days + 1] = { d = d, key = key } end
 	end
 	if #days < MIN_DAYS then return nil end
 	table.sort(days, function(a, b) return a.d < b.d end)
@@ -304,6 +333,7 @@ end
 local lastNotice = 0
 local function OnDBUpdate()
 	wipe(trendCache)
+	fullDays = nil
 	if ns.bagRefresh then ns.bagRefresh() end
 	Compute(function()
 		if GetTime() - lastNotice < NOTICE_EVERY then return end
@@ -540,7 +570,7 @@ function Refresh()
 		win.empty:SetText(("Nothing %s by %d%% or more now."):format(tab, PRICE_MOVE * 100))
 	elseif #list0 == 0 then
 		-- MIN_DAYS: the last RECENT_DAYS and at least MIN_BASE before them.
-		win.empty:SetText(("Nothing yet. Run a full scan in Auctionator's tab, best once a day: an item shows once it has %d scanned days, the last %d against the ones before."):format(MIN_DAYS, RECENT_DAYS))
+		win.empty:SetText(("Nothing yet. Run a full scan in Auctionator's tab, best once a day: an item shows once it is in %d full scans on different days, the last %d against the ones before."):format(MIN_DAYS, RECENT_DAYS))
 	else
 		win.empty:SetText("")
 	end
@@ -623,7 +653,7 @@ local function Window()
 	sub:SetWidth(W - 78)
 	sub:SetJustifyH("LEFT")
 	sub:SetTextColor(0.75, 0.75, 0.75)
-	sub:SetText(("From Auctionator's scans: the last %d scanned days against up to %d before; price moves of %d%% or more. Click a column to sort."):format(
+	sub:SetText(("From Auctionator's full scans: the last %d scan days against up to %d before; price moves of %d%% or more. Click a column to sort."):format(
 		RECENT_DAYS, BASE_DAYS, PRICE_MOVE * 100))
 	-- The list: an inset on the frame's own background, as the auction
 	-- house's list (user, 2026-12-08: marble was the wrong colour).

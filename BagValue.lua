@@ -544,7 +544,9 @@ local function ShowPrices()
 		end
 		-- The strip under every item (the icon sits above it), the price on it
 		-- when it sells.
-		if t and not btn.jdHalf then label.bg:Show() else label.bg:Hide() end
+		-- None under ammo and shards in the Combined Backpack's rows
+		-- (LayoutCombined: their rows have no room for it).
+		if t and not btn.jdHalf and not btn.jdNoStrip then label.bg:Show() else label.bg:Hide() end
 		-- Dimmed by the bag search: no price on it (user, 2026-12-07); the
 		-- total still counts it.
 		local ov = btn.searchOverlay
@@ -553,7 +555,7 @@ local function ShowPrices()
 			local key = bag .. ":" .. slot
 			if not counted[key] then counted[key] = true total = total + v end
 		end
-		if v and v > 0 and not filtered and not btn.jdHalf then
+		if v and v > 0 and not filtered and not btn.jdHalf and not btn.jdNoStrip then
 			label.fs:SetTextColor(1, 1, 1)
 			FitPrice(btn, label.fs, v)
 			shown[#shown + 1] = label.fs
@@ -1468,7 +1470,10 @@ function ShowLabels(frame, regions, x0, gy, dx, gap, step, cellH, btnLevel)
 			-- included; a little out into the gap between columns.
 			local b, pad = l.box, math.max(0, math.min(2, math.floor((gap - 1) / 2)))
 			local top = gy - (r.y or 0) + LABEL_H + 3 + 1
-			local bottom = gy - (r.y or 0) - math.max(0, (r.rows or 1) - 1) * step - cellH - (STRIP - 1) - pad
+			-- Rows with no price strip (ammo, shards): only the items.
+			local rowStep, strip = step, STRIP - 1
+			if r.short then rowStep, strip = cellH, 0 end
+			local bottom = gy - (r.y or 0) - math.max(0, (r.rows or 1) - 1) * rowStep - cellH - strip - pad
 			b:SetFrameLevel(math.max(frame:GetFrameLevel() + 1, btnLevel or 0))
 			b:ClearAllPoints()
 			b:SetPoint("TOPLEFT", frame, "TOPLEFT", x0 + r.col0 * dx - pad, top)
@@ -1612,8 +1617,33 @@ local function LayoutCombined(frame)
 	end
 	local shift = y0 - gy
 	-- Rows: each label below the first takes a band of height of its own.
+	-- Rows with no margin (user, 2026-12-08): a price strip right under
+	-- its item and the next row's items right under the strip.
+	local STEP = cellH + STRIP - 1
+	-- No margin between sections either: the band just so tall that the
+	-- next section's frame starts right under this one's (its bottom is pad
+	-- under the last price strip, ShowLabels).
 	local BAND = labelRoom + 4
-	local function Y(s) return gy - s.row * (pitch + STRIP) - (s.band or 0) * BAND end
+	if labelRoom > 0 then
+		local gapX = dx - (btns[1]:GetWidth() or 37)
+		local pad = math.max(0, math.min(2, math.floor((gapX - 1) / 2)))
+		BAND = labelRoom + 1 + pad
+	end
+	-- Ammo and soul shards show no price (user, 2026-12-08): their rows
+	-- without room for a price strip, the next row right under the items.
+	local short = {}
+	for _, r in ipairs(regions or {}) do
+		if r.row0 and OwnSlots(r.g) then
+			r.short = true
+			for k = r.row0, r.row0 + (r.rows or 1) - 1 do short[k] = true end
+		end
+	end
+	local function Off(row)
+		local y = 0
+		for k = 0, row - 1 do y = y + (short[k] and cellH or STEP) end
+		return y
+	end
+	local function Y(s) return gy - Off(s.row) - (s.band or 0) * BAND end
 	local bands = 0
 	for _, v in pairs(pos) do
 		if v.band then bands = math.max(bands, v.band) end
@@ -1621,7 +1651,7 @@ local function LayoutCombined(frame)
 	-- How deep each section goes: its deepest cell.
 	for _, r in ipairs(regions or {}) do
 		if r.row0 then
-			r.y = r.row0 * (pitch + STRIP) + r.band * BAND
+			r.y = Off(r.row0) + r.band * BAND
 		else
 			r.rows = 0
 			for _, v in pairs(pos) do
@@ -1629,10 +1659,11 @@ local function LayoutCombined(frame)
 			end
 		end
 	end
-	ShowLabels(frame, regions, x0, gy, dx, dx - (btns[1]:GetWidth() or 37), pitch + STRIP, cellH,
+	ShowLabels(frame, regions, x0, gy, dx, dx - (btns[1]:GetWidth() or 37), STEP, cellH,
 		btns[1]:GetFrameLevel())
 	for _, b in ipairs(btns) do
 		local s = pos[(BagOf(b) or -1) .. ":" .. b:GetID()]
+		b.jdNoStrip = s and s.row and short[s.row] or nil
 		if s and s.home then
 			-- As tall as the search box, level with it, no price, in the
 			-- middle between the grid's left and the box (user, 2026-12-07).
@@ -1664,6 +1695,7 @@ local function LayoutCombined(frame)
 				if b:GetFrameLevel() ~= level then b:SetFrameLevel(level) end
 				if b.jdPrice then b.jdPrice.fs:GetParent():SetFrameLevel(level + 5) end
 				Put(b, x0 + s.col * dx, Y(s))
+				b.jdNoStrip = short[s.row] or nil
 				rows = math.max(rows, s.row + 1)
 			end
 		end
@@ -1682,7 +1714,7 @@ local function LayoutCombined(frame)
 	local heightOurs = frame.jdH and math.abs(h - frame.jdH) < 0.01
 	local base = heightOurs and frame.jdBaseH or h
 	frame.jdBaseH = base
-	frame.jdH = base - #ys * pitch + allRows * (pitch + STRIP) + shift + bands * BAND
+	frame.jdH = base - #ys * pitch + Off(allRows) + shift + bands * BAND
 	frame:SetHeight(frame.jdH)
 	lastLayout = { at = date("%H:%M:%S"), buttons = #btns, gameCols = C, gameRows = #ys, dx = dx,
 		pitch = pitch, rows = rows, extra = #extra, reset = reset, shift = shift }
@@ -1938,11 +1970,19 @@ local function WatchBagFrames()
 			-- through): a black base under the frame's own background.
 			local base = f:CreateTexture(nil, "BACKGROUND", nil, -8)
 			base:SetColorTexture(0, 0, 0, 1)
+			-- On it the quest log's background picture, as on our quest
+			-- windows (user, 2026-12-08: the black was too much), in place
+			-- of the game's dark background.
+			local pic = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+			if ns.QuestBgTexture then ns.QuestBgTexture(pic) else pic:SetColorTexture(0, 0, 0, 0) end
 			if f.Bg then
 				base:SetAllPoints(f.Bg)
+				pic:SetAllPoints(f.Bg)
+				f.Bg:SetAlpha(0)
 			else
 				base:SetPoint("TOPLEFT", 4, -20)
 				base:SetPoint("BOTTOMRIGHT", -4, 4)
+				pic:SetAllPoints(base)
 			end
 			f:HookScript("OnShow", OnBagShow)
 			f:HookScript("OnHide", OnBagHide)
