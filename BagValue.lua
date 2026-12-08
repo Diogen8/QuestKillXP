@@ -1823,11 +1823,53 @@ local function ShowAgain()
 	end
 end
 
+-- The reagent bag's buttons, shown in the Combined Backpack, still belong to
+-- the reagent bag's window, under ContainerFrameContainer: a top-level frame
+-- of its own. The backpack is top-level too, and the game raises it above
+-- other windows when it is clicked (drinking water from it) or opened, its
+-- background then drawn over the reagent bag's buttons: holes in Crafting
+-- (user, 2026-12-08). /fstack showed the buttons in place, shown, alpha 1,
+-- only not drawn. So the reagent bag's top-level frame is raised again after
+-- every layout and every click.
+local function RaiseReagent()
+	if not Absorbed() then return end
+	local rf = ReagentFrame()
+	if not rf then return end
+	local top = rf:GetParent()
+	if top and top.Raise then pcall(top.Raise, top) end
+	pcall(rf.Raise, rf)
+end
+
+-- At once, in the same frame as the game's raise, so the holes are never
+-- drawn (a frame later they blinked, user 2026-12-08); once more a frame
+-- later in case the game raised the backpack after us.
+local function KeepReagentUp()
+	if not (ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown()) then return end
+	pcall(RaiseReagent)
+	C_Timer.After(0, RaiseReagent)
+end
+ns.bagKeepReagentUp = KeepReagentUp
+
+do
+	local rr = CreateFrame("Frame")
+	pcall(rr.RegisterEvent, rr, "GLOBAL_MOUSE_DOWN")
+	pcall(rr.RegisterEvent, rr, "GLOBAL_MOUSE_UP")
+	rr:SetScript("OnEvent", KeepReagentUp)
+	local cb = ContainerFrameCombinedBags
+	if cb then
+		-- The game's own Raise (opening, items updated) and a click on the
+		-- backpack itself.
+		if cb.Raise then hooksecurefunc(cb, "Raise", function() pcall(RaiseReagent) end) end
+		cb:HookScript("OnMouseDown", function() pcall(RaiseReagent) end)
+	end
+end
+
 local function SoonSpread()
 	if spreadPending then return end
 	spreadPending = true
 	C_Timer.After(0, function()
 		spreadPending = false
+		pcall(RaiseReagent)
 		local ok, err = pcall(SpreadRows)
 		if ok then ok, err = pcall(RefreshPrices) end
 		ShowAgain()
@@ -2140,6 +2182,13 @@ f:SetScript("OnEvent", function(_, event)
 			for _, fr in pairs(frames) do
 				for _, m in ipairs({ "UpdateItemLayout", "UpdateFrameSize", "Update" }) do
 					if fr and type(fr[m]) == "function" then hooksecurefunc(fr, m, SoonSpread) end
+				end
+				-- Items updated (water made or drunk): the reagent bag over the
+				-- backpack again at once, not a frame later.
+				for _, m in ipairs({ "UpdateItems", "Update" }) do
+					if fr and type(fr[m]) == "function" then
+						hooksecurefunc(fr, m, function() pcall(RaiseReagent) end)
+					end
 				end
 			end
 			-- Marking or unmarking an item in Scrap changes its sum and moves
