@@ -396,7 +396,15 @@ local function TotalLabel()
 	holder:SetParent(host)
 	holder:SetFrameLevel(host:GetFrameLevel() + 50)
 	holder:ClearAllPoints()
-	holder:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 16, 13)
+	-- In the money line's row, on its empty left side (user, 2026-12-08:
+	-- not in the row under it).
+	local money = host.MoneyFrame or (host:GetName() and _G[host:GetName() .. "MoneyFrame"])
+	-- The Combined Backpack only: a single backpack is too narrow for both.
+	if host == ContainerFrameCombinedBags and money and money:IsShown() then
+		holder:SetPoint("LEFT", money, "LEFT", 8, 0)
+	else
+		holder:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 16, 13)
+	end
 	holder:Show()
 	totalText:ClearAllPoints()
 	totalText:SetPoint("LEFT", holder, "LEFT", 0, 0)
@@ -2068,6 +2076,13 @@ f:SetScript("OnEvent", function(_, event)
 				pcall(C_CVar.SetCVar, "combinedBags", "1")
 			elseif not C_CVar and GetCVarBool and not GetCVarBool("combinedBags") then
 				pcall(SetCVar, "combinedBags", "1")
+			end
+			-- "Bags by price" (sections and sorting) on by default; turned
+			-- back on once for those who had it off (user, 2026-12-08: a
+			-- friend's backpack showed no sections).
+			if type(QuestKillXPDB) == "table" and not QuestKillXPDB.bagSortOn1 then
+				QuestKillXPDB.noBagSort = nil
+				QuestKillXPDB.bagSortOn1 = true
 			end
 			WatchBagFrames()
 			if type(UpdateContainerFrameAnchors) == "function" then

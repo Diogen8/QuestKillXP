@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
 
 - Bags: the windows can be dragged by the title bar anywhere on screen and stay where you leave them; the bag settings menu opens with a right click.
 - Bags: always the Combined Backpack, turned back on at login if the bags were split.
+- Bags: **Bags by price** (sections and sorting) turned back on once for everyone who had it off; it stays on by default.
 - Combined Backpack: sections keep their coloured frame, no fill behind them.
+- Combined Backpack: the bags' total in the money line's row, on its left.
 
 ## 0.4.0
 
