@@ -13,7 +13,9 @@ local Container = C_Container or {}
 
 -- Cells as big as the bag's and as far apart (user, 2026-12-07: "the same
 -- size"); taken from the backpack's own layout (BagValue) each time.
-local CELL, GAP, VGAP = 37, 5, 5
+-- VGAP -1: rows with no margin, as in the bags (user, 2026-12-08): the
+-- price strip right under its item, the next row right under the strip.
+local CELL, GAP, VGAP = 37, 5, -1
 local PAD, TOP, SUBTABS, FOOT, HEAD = 10, 30, 34, 22, 14
 local MIN_W = 260
 
@@ -22,7 +24,6 @@ local function Sizes()
 	if c and c.w and c.w > 10 then
 		CELL = c.w
 		GAP = math.max(1, (c.dx or c.w + 5) - c.w)
-		VGAP = math.max(1, (c.pitch or c.w + 5) - c.w)
 	end
 end
 
@@ -780,6 +781,10 @@ local function MakePanel()
 	solid:SetPoint("TOPLEFT", 4, -4)
 	solid:SetPoint("BOTTOMRIGHT", -4, 4)
 	solid:SetColorTexture(0.06, 0.06, 0.06, 1)
+	-- The quest log's background picture, as in the bags (user, 2026-12-08).
+	local pic = panel:CreateTexture(nil, "BACKGROUND", nil, -7)
+	pic:SetAllPoints(solid)
+	if ns.QuestBgTexture then ns.QuestBgTexture(pic) else pic:Hide() end
 	if panel.SetBackdrop then
 		panel:SetBackdrop({
 			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -915,7 +920,7 @@ local function Render(blocks, W)
 			box:ClearAllPoints()
 			box:SetPoint("TOPLEFT", panel.content, "TOPLEFT", bx - 2, 1)
 			box:SetSize(w + 4, HEAD + 3 + b.rows * dy - VGAP + 2)
-			box.bg:SetColorTexture(c[1], c[2], c[3], 0.10)
+			box.bg:Hide() -- frame only, as in the bags (user, 2026-12-08)
 			Paint(box.edges, c[1], c[2], c[3], 0.9)
 			box:Show()
 		end
@@ -962,11 +967,13 @@ local function Render(blocks, W)
 			box:ClearAllPoints()
 			box:SetPoint("TOPLEFT", panel.content, "TOPLEFT", x0 - 2, -top + 1)
 			box:SetSize(gridW + 4, y - top - VGAP + 3)
-			box.bg:SetColorTexture(c[1], c[2], c[3], 0.10)
+			box.bg:Hide() -- frame only, as in the bags (user, 2026-12-08)
 			Paint(box.edges, c[1], c[2], c[3], 0.9)
 			box:Show()
 		end
-		if bi < #blocks then y = y + (b.label and 6 or 8) end
+		-- No margin between sections (user, 2026-12-08): the next one's
+		-- frame right under this one's.
+		if bi < #blocks then y = y + (b.label and (3 - VGAP) or 8) end
 	end
 	-- The last section's frame reaches 2 below its rows: inside too.
 	return W, math.max(y - VGAP + 3, 1), x0

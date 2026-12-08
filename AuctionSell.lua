@@ -5,12 +5,12 @@
 --    first the auctions exactly like yours (same name with its suffix, same
 --    item level), then a gold line (no text), then the other variants in the
 --    game's order: for when there are none or few. The price put in for you
---    is the cheapest exact one that is not a dump (see below).
+--    is one step under the median (AutoPrice), once all auctions are in.
 --  * Everything you sell, gear and stacks alike: a panel beside the window,
 --    on its right: how many are on sale, the lowest price and the median, in
 --    coins, one under another; for gear the exact ones, a gap, then the
---    other variants. Auctions far under the median (dumps) in red, and the
---    lowest counted from the first one above them. The median is always of
+--    other variants. A few cheapest auctions far under the rest (dumps) in
+--    red, and the lowest counted from the first one above them. The median is always of
 --    the group's own prices, however few (user, 2026-12-08: of the exact
 --    ones, not of every variant). Under each group, for that group alone:
 --    your price against its lowest (red when well under it: money left
@@ -27,8 +27,8 @@ local _, ns = ...
 local MAX_RESULTS = 500 -- pages in more auctions up to this many rows
 -- Your price this far under the lowest: shown in red.
 local UNDER_WARN = 10 -- percent
--- An auction this far under the median is a dump: shown in red, and the Min
--- button goes by the first one above it.
+-- A gap this big between the cheapest auctions and the rest makes them dumps:
+-- shown in red, and the Min button goes by the first one above them.
 local DUMP_SHARE = 0.30
 
 local sell, list, cSell
@@ -104,17 +104,20 @@ local function Under(price)
 end
 
 -- The first price that is not a dump (prices sorted), and how many dumps
--- come before it. No median: nothing counts as a dump. The median is of
--- the same prices, so at least half of them stand above the floor.
-local function NormalLow(prices, median)
-	if median then
-		local floor = median * (1 - DUMP_SHARE)
-		for i, p in ipairs(prices) do
-			if p >= floor then return p, i - 1 end
-		end
-		return nil, #prices
+-- come before it. Dumps: the cheapest few, a quarter of the auctions at
+-- most, with a gap of DUMP_SHARE or more up to the next price. Many at a low
+-- price are the market, not dumps (user, 2026-12-08: 15 of 32 at 41-50s were
+-- taken for dumps for being 30% under a median of 77s, pushed up by dear
+-- ones). Under 4 auctions: no dumps, too few to tell.
+local function NormalLow(prices)
+	local n = #prices
+	if n == 0 then return nil, 0 end
+	local cut = 0
+	for i = 1, math.floor(n / 4) do
+		local nxt = prices[i + 1]
+		if nxt and prices[i] <= nxt * (1 - DUMP_SHARE) then cut = i end
 	end
-	return prices[1], 0
+	return prices[cut + 1], cut
 end
 
 -- Of one price, that price; of two, halfway between them.
@@ -162,9 +165,15 @@ local function Shell(p, anchor, width, title)
 	shell:Hide()
 end
 
--- The inset's height: the window's less the frame's title bar and bottom.
+-- One group only (stacks; gear with only exact ones or only other variants):
+-- both panels half as tall (user, 2026-12-08: the lower half stood empty).
+local half = false
+
+-- The inset's height: the window's (or half of it) less the frame's title
+-- bar and bottom.
 local function InsetHeight()
 	local total = AuctionHouseFrame and AuctionHouseFrame:GetHeight() or 0
+	if half then total = math.floor(total / 2) end
 	return total - ns.SHELL_T - ns.SHELL_B
 end
 
@@ -175,6 +184,20 @@ local function Panel()
 	panel.pools = { head = {}, label = {}, value = {}, g = {}, s = {}, c = {} }
 	panel.buttons = {}
 	return panel
+end
+
+-- Full height or half: the panel's frame from the window's top down; the
+-- history beside it follows (its frame hangs on this one's top and bottom).
+local function SetHalf(h)
+	half = h and true or false
+	local s = Panel().shell
+	s:ClearAllPoints()
+	s:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", SHELL_GAP, 0)
+	if half then
+		s:SetHeight(math.floor((AuctionHouseFrame:GetHeight() or 0) / 2))
+	else
+		s:SetPoint("BOTTOMLEFT", AuctionHouseFrame, "BOTTOMRIGHT", SHELL_GAP, 0)
+	end
 end
 
 local function Take(p, kind, used)
@@ -209,6 +232,25 @@ local function SetPrice(owner, amount)
 	if owner.ClearSearchResultPrice then owner:ClearSearchResultPrice() end
 	owner.PriceInput:SetAmount(amount)
 	owner:UpdatePostState()
+end
+
+-- The price put in for you: one step under the median, as the Median button
+-- (user, 2026-12-08), once per item put in, when all its auctions are in;
+-- your own changes after that stay. auto[owner]: done for the item in it.
+local auto = {}
+local function ItemIDOf(owner)
+	local loc = owner.GetItem and owner:GetItem()
+	if loc and C_Item and C_Item.DoesItemExist and C_Item.DoesItemExist(loc) then
+		return C_Item.GetItemID(loc)
+	end
+end
+local function AutoPrice(owner, full, itemID, median)
+	if auto[owner] or not (full and itemID and median and median > 0) then return end
+	-- Results of the item in the frame, not of the one before it.
+	if ItemIDOf(owner) ~= itemID then return end
+	auto[owner] = true
+	local v = Under(median)
+	if owner.PriceInput:GetAmount() ~= v then SetPrice(owner, v) end
 end
 
 -- A button holds the sum only, its coins in the same three columns as the
@@ -506,10 +548,10 @@ end
 local function GearLow()
 	local low
 	if exactP[1] then
-		low = NormalLow(exactP, MedianOf(exactP))
+		low = NormalLow(exactP)
 	end
 	if not low and otherP[1] then
-		low = NormalLow(otherP, MedianOf(otherP))
+		low = NormalLow(otherP)
 	end
 	return low
 end
@@ -563,8 +605,8 @@ end
 local RED = { 1, 0.25, 0.25 }
 
 -- A group: "Exactly like yours: 4", then Lowest and Median, the sums one
--- under another. Auctions far under the median (dumps) get a red row of
--- their own, and Lowest is then the first one above them (user, 2026-12-07).
+-- under another. The few cheapest far under the rest (dumps, NormalLow) get
+-- a red row of their own, and Lowest is then the first one above them (user, 2026-12-07).
 -- Then, for that group alone (user, 2026-12-08): your price against its
 -- lowest, and its own pair of buttons. Min: one step under the lowest, or
 -- the same price when that auction is yours (no undercutting yourself).
@@ -572,7 +614,7 @@ local RED = { 1, 0.25, 0.25 }
 local function Group(e, head, prices, own, median, price)
 	e[#e + 1] = { head = head }
 	if not prices[1] then return end
-	local low, dumps = NormalLow(prices, median)
+	local low, dumps = NormalLow(prices)
 	if dumps > 0 then
 		e[#e + 1] = { label = ("Dumps: %d"):format(dumps), money = prices[1], color = RED }
 	end
@@ -965,8 +1007,9 @@ local function HistPanel()
 	return hist
 end
 
--- names: one heading per group, in the snapshot's order. No history: hidden.
-local function ShowHistory(key, names)
+-- names: one heading per chart; idx: the group each chart shows in the
+-- snapshots (default: in order). No history: hidden.
+local function ShowHistory(key, names, idx)
 	local h = key and HistoryOf(key)
 	if not (h and h[1] and names) then
 		if hist then hist.shell:Hide() end
@@ -988,7 +1031,7 @@ local function ShowHistory(key, names)
 		c:SetHeight(L.ph + 2 + BARS_H + DATES_H)
 		c:ClearAllPoints()
 		c:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, L.tops[gi] - LINE_H - ROW_GAP)
-		DrawChart(c, h, gi)
+		DrawChart(c, h, idx and idx[gi] or gi)
 		c:Show()
 	end
 	for gi = #names + 1, #p.charts do p.charts[gi]:Hide() end
@@ -1002,21 +1045,25 @@ local function ItemLabel()
 	local more = view.full and "" or "+"
 	local price = sell.PriceInput:GetAmount()
 	local e = {}
-	local key, names, groups
+	local key, names, groups, idx, autoMedian
 	if view.gear then
 		local eLow, eMedian, oLow, oMedian
+		local hasE, hasO = #view.exact > 0, #view.other > 0
+		-- Only one of the two: that one alone, both panels half as tall.
+		local both = hasE and hasO
+		SetHalf(not both)
 		-- Each group level with its chart, a line between (user,
 		-- 2026-12-08); with no history yet, the same places.
-		e.layout = Layout(2)
+		e.layout = Layout(both and 2 or 1)
 		e[#e + 1] = { section = 1 }
-		if #view.exact > 0 then
+		if hasE then
 			eLow, eMedian = Group(e, ("Exactly like yours: %d"):format(#view.exact),
 				exactP, exactOwn, MedianOf(exactP), price)
-		else
+		elseif not hasO then
 			e[#e + 1] = { head = "None exactly like yours" }
 		end
-		if #view.other > 0 then
-			e[#e + 1] = { section = 2 }
+		if hasO then
+			if both then e[#e + 1] = { section = 2 } end
 			oLow, oMedian = Group(e, ("Other variants: %d%s"):format(#view.other, more),
 				otherP, otherOwn, MedianOf(otherP), price)
 		end
@@ -1024,10 +1071,19 @@ local function ItemLabel()
 		if t then
 			-- The exact item: its name carries the suffix ("of Spirit").
 			key = ("g:%d:%s:%d"):format(t.itemID or 0, t.name or "", t.level or 0)
-			names = { "Exactly like yours", "Other variants" }
 			groups = { { #view.exact, eLow, eMedian }, { #view.other, oLow, oMedian } }
+			-- The median of the exact ones, else of the other variants.
+			autoMedian = eMedian or oMedian
+			if both then
+				names = { "Exactly like yours", "Other variants" }
+			elseif hasO then
+				names, idx = { "Other variants" }, { 2 }
+			else
+				names, idx = { "Exactly like yours" }, { 1 }
+			end
 		end
 	else
+		SetHalf(true)
 		local low, median
 		if allP[1] then
 			low, median = Group(e, ("On sale: %d%s"):format(#allP, more), allP, allOwn,
@@ -1038,10 +1094,13 @@ local function ItemLabel()
 		key = "i:" .. sell.listDisplayedItemKey.itemID
 		names = { "On sale" }
 		groups = { { #allP, low, median } }
+		autoMedian = median
 	end
 	if key and view.full then Record(key, groups) end
 	ShowPanel(sell, e)
-	ShowHistory(key, names)
+	ShowHistory(key, names, idx)
+	-- Last: putting the price in shows the panel again with it.
+	AutoPrice(sell, view.full, sell.listDisplayedItemKey.itemID, autoMedian)
 end
 
 -- Stacks: every item counts, so a stack of 12 weighs as 12 auctions of one.
@@ -1059,6 +1118,7 @@ local function CommodityLabel()
 	end
 	local full = C_AuctionHouse.HasFullCommoditySearchResults(itemID)
 	local key, names = "c:" .. itemID, { "On sale, price each" }
+	SetHalf(true) -- one group: half as tall
 	if units == 0 then
 		if full then Record(key, { { 0 } }) end
 		ShowPanel(cSell, full and { { head = "Nobody sells it now" } } or nil)
@@ -1090,6 +1150,7 @@ local function CommodityLabel()
 	if full then Record(key, { { units, low, median } }) end
 	ShowPanel(cSell, e)
 	ShowHistory(key, names)
+	AutoPrice(cSell, full, itemID, median)
 end
 
 local function Safely(step, fn)
@@ -1119,6 +1180,9 @@ local function Setup()
 	-- Not iterateExisting: that passes (frame, elementData) without the owner.
 	-- Wrap's DirtyScrollFrame sets up every row again anyway.
 	ScrollUtil.AddInitializedFrameCallback(list.ScrollBox, MarkRow, ev, false)
+	-- Another item put in: its price put in again (AutoPrice). Before the
+	-- label's hook, so the label sees it.
+	hooksecurefunc(sell, "SetItem", function() auto[sell] = nil end)
 	-- Price typed, quantity or duration changed, another item put in.
 	hooksecurefunc(sell, "UpdatePostState", SafeItemLabel)
 	hooksecurefunc(sell, "SetItem", SafeItemLabel)
@@ -1130,6 +1194,7 @@ local function Setup()
 
 	cSell = AuctionHouseFrame.CommoditiesSellFrame
 	if cSell and cSell.PostButton and cSell.PriceInput then
+		hooksecurefunc(cSell, "SetItem", function() auto[cSell] = nil end)
 		hooksecurefunc(cSell, "UpdatePostState", SafeCommodityLabel)
 		hooksecurefunc(cSell, "SetItem", SafeCommodityLabel)
 		cSell:HookScript("OnShow", SafeCommodityLabel)
