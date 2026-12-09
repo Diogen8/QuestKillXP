@@ -1338,8 +1338,11 @@ local function Ours(btn, frame)
 		and math.abs((x or 0) - m.x) < 0.01 and math.abs((y or 0) - m.y) < 0.01
 end
 
+-- In combat too (user, 2026-12-09: opened in a fight, the game's grid under
+-- our section frames): the item buttons are not protected, so moving them
+-- is allowed.
 local function SpreadFrame(frame)
-	if not (frame and frame:IsShown()) or InCombatLockdown() then return end
+	if not (frame and frame:IsShown()) then return end
 	local btns = FrameButtons(frame)
 	if #btns == 0 then return end
 	local allOurs = true
@@ -1501,7 +1504,7 @@ end
 -- the hearthstone one cell left of the grid, outside it; quiver and ammo
 -- pouch slots in rows of their own under the grid.
 local function LayoutCombined(frame)
-	if not (frame and frame:IsShown()) or InCombatLockdown() then return end
+	if not (frame and frame:IsShown()) then return end
 	local btns = FrameButtons(frame)
 	if #btns == 0 then return end
 	local reset = false
@@ -1773,7 +1776,6 @@ end
 -- The reagent bag's window, while its slots are in the Combined Backpack: off
 -- the screen (its buttons are anchored into the backpack).
 local function HideReagentFrame(fr)
-	if InCombatLockdown() then return end
 	fr:ClearAllPoints()
 	fr:SetPoint("BOTTOMRIGHT", UIParent, "TOPLEFT", -50, 50)
 	if fr.jdReagentBox then fr.jdReagentBox:Hide() end
@@ -1787,7 +1789,7 @@ local function SpreadRows()
 	-- Once per opening of the backpack, so a bag the game won't open is not
 	-- tried over and over.
 	local cb = ContainerFrameCombinedBags
-	if Absorbed() and not cb.jdReagentTried and not InCombatLockdown() and IsBagOpen and OpenBag
+	if Absorbed() and not cb.jdReagentTried and IsBagOpen and OpenBag
 		and not IsBagOpen(REAGENT_BAG) then
 		cb.jdReagentTried = true
 		pcall(OpenBag, REAGENT_BAG)
