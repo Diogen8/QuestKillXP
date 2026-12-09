@@ -1714,7 +1714,9 @@ local function LayoutCombined(frame)
 	local heightOurs = frame.jdH and math.abs(h - frame.jdH) < 0.01
 	local base = heightOurs and frame.jdBaseH or h
 	frame.jdBaseH = base
-	frame.jdH = base - #ys * pitch + Off(allRows) + shift + bands * BAND
+	-- 5 pixels more at the bottom: the last section's frame ran into the
+	-- Total row under it (user, 2026-12-09).
+	frame.jdH = base - #ys * pitch + Off(allRows) + shift + bands * BAND + 5
 	frame:SetHeight(frame.jdH)
 	lastLayout = { at = date("%H:%M:%S"), buttons = #btns, gameCols = C, gameRows = #ys, dx = dx,
 		pitch = pitch, rows = rows, extra = #extra, reset = reset, shift = shift }
