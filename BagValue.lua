@@ -1778,7 +1778,10 @@ local function HideReagentFrame(fr)
 	fr:SetPoint("BOTTOMRIGHT", UIParent, "TOPLEFT", -50, 50)
 	if fr.jdReagentBox then fr.jdReagentBox:Hide() end
 	local cb = ContainerFrameCombinedBags
-	if cb and fr:GetFrameStrata() ~= cb:GetFrameStrata() then fr:SetFrameStrata(cb:GetFrameStrata()) end
+	-- One strata up while the backpack is dragged (MakeMovable); a layout
+	-- during the drag must not put it back.
+	local want = cb and (cb.jdDragReagent and "HIGH" or cb:GetFrameStrata())
+	if want and fr:GetFrameStrata() ~= want then fr:SetFrameStrata(want) end
 	for _, b in ipairs(FrameButtons(fr)) do b.jdInBox = true end
 end
 
@@ -1955,9 +1958,36 @@ local function MakeMovable(fr)
 		-- screen to hide it (HideReagentFrame).
 		self:SetClampedToScreen(true)
 		if self:IsMovable() then pcall(self.StartMoving, self) end
+		-- While the backpack is dragged the game keeps it over the reagent
+		-- bag's buttons, raising them again did not help (user, 2026-12-09:
+		-- invisible while dragged): the reagent bag one strata up until the
+		-- drag ends.
+		if self == ContainerFrameCombinedBags and Absorbed() then
+			local rf = ReagentFrame()
+			if rf then
+				pcall(rf.SetFrameStrata, rf, "HIGH")
+				self.jdDragReagent = rf
+				-- Every frame of the drag: whatever the game or a layout does
+				-- meanwhile, the reagent bag stays up.
+				self.jdDragWatch = self.jdDragWatch or CreateFrame("Frame")
+				self.jdDragWatch:SetScript("OnUpdate", function()
+					local r = self.jdDragReagent
+					if not r then return end
+					if r:GetFrameStrata() ~= "HIGH" then pcall(r.SetFrameStrata, r, "HIGH") end
+					pcall(RaiseReagent)
+				end)
+			end
+		end
 	end)
 	fr:HookScript("OnDragStop", function(self)
 		self:StopMovingOrSizing()
+		local rf = self.jdDragReagent
+		if self.jdDragWatch then self.jdDragWatch:SetScript("OnUpdate", nil) end
+		if rf then
+			self.jdDragReagent = nil
+			pcall(rf.SetFrameStrata, rf, self:GetFrameStrata())
+		end
+		pcall(RaiseReagent)
 		self:SetClampedToScreen(false)
 		-- Ours to keep, not the game's layout cache.
 		if self.SetUserPlaced then pcall(self.SetUserPlaced, self, false) end
