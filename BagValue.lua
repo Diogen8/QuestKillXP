@@ -1831,13 +1831,26 @@ end
 -- (user, 2026-12-08). /fstack showed the buttons in place, shown, alpha 1,
 -- only not drawn. So the reagent bag's top-level frame is raised again after
 -- every layout and every click.
+-- The backpack itself first (user, 2026-12-09: with the auction house open,
+-- the reagent bag's items showed through its panels while the rest of the
+-- backpack was under them): the whole bag above other windows while it is
+-- open, the reagent bag's buttons on top of it.
+local raising = false
 local function RaiseReagent()
-	if not Absorbed() then return end
-	local rf = ReagentFrame()
-	if not rf then return end
-	local top = rf:GetParent()
-	if top and top.Raise then pcall(top.Raise, top) end
-	pcall(rf.Raise, rf)
+	if raising then return end
+	local cb = ContainerFrameCombinedBags
+	if not (cb and cb:IsShown()) then return end
+	raising = true
+	pcall(cb.Raise, cb)
+	if Absorbed() then
+		local rf = ReagentFrame()
+		if rf then
+			local top = rf:GetParent()
+			if top and top.Raise then pcall(top.Raise, top) end
+			pcall(rf.Raise, rf)
+		end
+	end
+	raising = false
 end
 
 -- At once, in the same frame as the game's raise, so the holes are never
